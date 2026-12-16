@@ -20,6 +20,7 @@ const navLinks = [
   { href: "/installments", label: "Fatura cartão", primary: true },
   { href: "/credit-cards", label: "Cartões de Crédito", primary: true },
   { href: "/loyalty", label: "Milhas", primary: true },
+  { href: "/chat", label: "Assistente", primary: false },
   { href: "/billing-import", label: "Importar Extrato", primary: false },
   { href: "/categories", label: "Categorias", primary: false },
   { href: "/people", label: "Pessoas", primary: false },
