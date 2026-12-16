@@ -5,13 +5,12 @@ import type {
   InterpreterContext,
   IQuestionInterpreter,
 } from "../../domain/repositories/IQuestionInterpreter";
+import { type QuestionDates, readQuestionDates } from "../../domain/services/QuestionDates";
+import { normalizeText, wordsIn } from "../../domain/services/QuestionText";
 
 const ResponseSchema = z.object({
   action: z.enum(["total", "unsupported"]),
   category: z.string().nullable(),
-  month: z.number().int().min(1).max(12).nullable(),
-  year: z.number().int().nullable(),
-  relativeMonth: z.enum(["current", "previous"]).nullable(),
   person: z.string().nullable(),
 });
 
@@ -25,12 +24,9 @@ function formatSchema({ categories, people }: InterpreterContext) {
     properties: {
       action: { type: "string", enum: ["total", "unsupported"] },
       category: nameSchema(categories),
-      month: { type: ["integer", "null"] },
-      year: { type: ["integer", "null"] },
-      relativeMonth: { type: ["string", "null"], enum: ["current", "previous", null] },
       person: nameSchema(people),
     },
-    required: ["action", "category", "month", "year", "relativeMonth", "person"],
+    required: ["action", "category", "person"],
   };
 }
 
@@ -42,36 +38,63 @@ Categories: ${JSON.stringify(categories)}
 People: ${JSON.stringify(people)}
 
 Fields:
-- action: "total" when the question asks how much was spent in one single month. Otherwise "unsupported".
+- action: "total" when the question asks how much was spent. Otherwise "unsupported".
 - category: the listed category the question is about. null when it is about all expenses. "${UNKNOWN}" when it asks about something that matches no listed category.
-A word that clearly belongs to a listed category is that category, for example pizza for a restaurants category or bus fare for a transport category.
-- month: 1-12 when a month is named, else null.
-- year: only when a year is written, else null.
-- relativeMonth: "current" for this month, "previous" for last month, else null.
 - person: the listed person named in the question. null when no person is named. "${UNKNOWN}" when the named person is not listed.
 
-Always "unsupported": totals for a whole year or a range of months, comparisons, income or salary, searches for a specific shop or brand, and anything that is not about expenses.`;
+A word that clearly belongs to a listed category is that category.
+Dates are handled elsewhere: ignore them.
+"unsupported": income or salary, a specific shop or brand, and anything that is not about expenses.
+
+Examples, for other lists with the categories "Pets" and "Viagem" and the person "Bia":
+"quanto foi a ração do cachorro?" -> {"action":"total","category":"Pets","person":null}
+"quanto gastei?" -> {"action":"total","category":null,"person":null}
+"quanto a Bia pagou de hotel?" -> {"action":"total","category":"Viagem","person":"Bia"}
+"gastos com academia" -> {"action":"total","category":"${UNKNOWN}","person":null}
+"quanto ganhei de salário?" -> {"action":"unsupported","category":null,"person":null}`;
 }
 
 function isKnown(name: string | null, names: string[]): boolean {
   return name === null || name === UNKNOWN || names.includes(name);
 }
 
-function toQuery(content: string, context: InterpreterContext): ExpenseQuery {
-  let json: unknown;
+function parseReply(content: string) {
   try {
-    json = JSON.parse(content);
+    return ResponseSchema.safeParse(JSON.parse(content)).data;
   } catch {
-    return UNSUPPORTED_QUERY;
+    return undefined;
   }
+}
 
-  const parsed = ResponseSchema.safeParse(json);
-  if (!parsed.success || parsed.data.action === "unsupported") return UNSUPPORTED_QUERY;
+/**
+ * Small models add people nobody mentioned, so a listed person counts only when the question names
+ * them. Returns undefined when it names more than one.
+ */
+function namedPerson(
+  question: string,
+  people: string[],
+  fromModel: string | null,
+): string | null | undefined {
+  const named = wordsIn(normalizeText(question), people);
+  if (named.length > 1) return undefined;
+  return named[0] ?? (fromModel === UNKNOWN ? UNKNOWN : null);
+}
 
-  const { category, person, month, year } = parsed.data;
-  const yearOnly = year !== null && month === null;
-  const invented = !isKnown(category, context.categories) || !isKnown(person, context.people);
-  return yearOnly || invented ? UNSUPPORTED_QUERY : parsed.data;
+function toQuery(
+  content: string,
+  question: string,
+  context: InterpreterContext,
+  dates: QuestionDates,
+): ExpenseQuery {
+  const reply = parseReply(content);
+  if (!reply || reply.action === "unsupported") return UNSUPPORTED_QUERY;
+
+  const { category } = reply;
+  const invented = !isKnown(category, context.categories) || !isKnown(reply.person, context.people);
+  const person = namedPerson(question, context.people, reply.person);
+  if (invented || person === undefined) return UNSUPPORTED_QUERY;
+
+  return { action: "total", category, person, ...dates };
 }
 
 export class OllamaQuestionInterpreter implements IQuestionInterpreter {
@@ -82,7 +105,10 @@ export class OllamaQuestionInterpreter implements IQuestionInterpreter {
   ) {}
 
   async interpret(question: string, context: InterpreterContext): Promise<ExpenseQuery> {
-    return toQuery(await this.ask(question, context), context);
+    const dates = readQuestionDates(question, context.people);
+    if (!dates) return UNSUPPORTED_QUERY;
+
+    return toQuery(await this.ask(question, context), question, context, dates);
   }
 
   private async ask(question: string, context: InterpreterContext): Promise<string> {

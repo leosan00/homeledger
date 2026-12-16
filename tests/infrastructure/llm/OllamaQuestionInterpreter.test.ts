@@ -3,14 +3,8 @@ import { AssistantUnavailableError } from "../../../src/domain/errors";
 import { OllamaQuestionInterpreter } from "../../../src/infrastructure/llm/OllamaQuestionInterpreter";
 
 const context = { categories: ["Mercado", "Lazer"], people: ["Ana", "Felipe"] };
-const valid = {
-  action: "total",
-  category: "Mercado",
-  month: 3,
-  year: null,
-  relativeMonth: null,
-  person: null,
-};
+const valid = { action: "total", category: "Mercado", person: null };
+const none = { month: null, year: null, relativeMonth: null };
 
 function mockContent(content: string) {
   return jest.spyOn(global, "fetch").mockResolvedValue({
@@ -19,8 +13,8 @@ function mockContent(content: string) {
   } as Response);
 }
 
-const interpret = () =>
-  new OllamaQuestionInterpreter("http://ollama", "m").interpret("quanto em mercado?", context);
+const interpret = (question = "quanto em mercado?") =>
+  new OllamaQuestionInterpreter("http://ollama", "m").interpret(question, context);
 
 afterEach(() => jest.restoreAllMocks());
 
@@ -62,22 +56,62 @@ describe("OllamaQuestionInterpreter", () => {
     });
   });
 
-  it("returns the parsed query", async () => {
+  it("does not ask the model for dates", async () => {
+    const fetchSpy = mockContent(JSON.stringify(valid));
+
+    await interpret();
+
+    const { format } = JSON.parse(String(fetchSpy.mock.calls[0][1]?.body));
+    expect(Object.keys(format.properties)).toEqual(["action", "category", "person"]);
+  });
+
+  it("takes the dates from the question, whatever the model adds", async () => {
+    mockContent(JSON.stringify({ ...valid, month: 1, relativeMonth: "current" }));
+
+    await expect(interpret("mercado em março de 2026")).resolves.toEqual({
+      ...valid,
+      month: 3,
+      year: 2026,
+      relativeMonth: null,
+    });
+  });
+
+  it("is unsupported for a period that cannot be totalled, without asking the model", async () => {
+    const fetchSpy = mockContent(JSON.stringify(valid));
+
+    await expect(interpret("quanto gastei em 2026?")).resolves.toEqual(UNSUPPORTED_QUERY);
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["drops a listed person the question does not name", "quanto em mercado?", "Ana", null],
+    ["uses the listed person the question names", "quanto a ana gastou?", null, "Ana"],
+    ["keeps unknown for a name that is not listed", "quanto o João gastou?", "unknown", "unknown"],
+  ])("%s", async (_name, question, fromModel, person) => {
+    mockContent(JSON.stringify({ ...valid, person: fromModel }));
+
+    await expect(interpret(question)).resolves.toEqual({ ...valid, ...none, person });
+  });
+
+  it("is unsupported when two people are named", async () => {
     mockContent(JSON.stringify(valid));
 
-    await expect(interpret()).resolves.toEqual(valid);
+    await expect(interpret("quanto Ana e Felipe gastaram?")).resolves.toEqual(UNSUPPORTED_QUERY);
+  });
+
+  it("gives the model worked examples", async () => {
+    const fetchSpy = mockContent(JSON.stringify(valid));
+
+    await interpret();
+
+    const prompt = JSON.parse(String(fetchSpy.mock.calls[0][1]?.body)).messages[0].content;
+    expect(prompt).toContain("Examples");
   });
 
   it.each([
     ["content that is not JSON", "claro! foi R$ 10"],
-    ["month 13", JSON.stringify({ ...valid, month: 13 })],
     ["a category that is not listed", JSON.stringify({ ...valid, category: "Pets" })],
     ["a person that is not listed", JSON.stringify({ ...valid, person: "João" })],
-    ["a year without a month", JSON.stringify({ ...valid, month: null, year: 2025 })],
-    [
-      "a year with a relative month but no month",
-      JSON.stringify({ ...valid, month: null, year: 2025, relativeMonth: "current" }),
-    ],
     ["unsupported with other fields set", JSON.stringify({ ...valid, action: "unsupported" })],
   ])("returns unsupported for %s", async (_name, content) => {
     mockContent(content);

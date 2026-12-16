@@ -81,7 +81,8 @@ passes, stop and decide together: change the prompt, try another model, or recon
 
 1. The user types a question on a new `/chat` page.
 2. `POST /api/chat` validates it (non-empty, at most 500 characters).
-3. The model turns it into a query, using Ollama's `format` option with a JSON schema.
+3. Code reads the month from the question; the model returns the action, category and person, using
+   Ollama's `format` option with a JSON schema.
 4. Code validates the query, computes the total and returns the answer and the interpretation.
 5. The page shows both, for example: "Alimentação, março de 2026, todas as pessoas: R$ 1.234,56
    (18 lançamentos)", followed by the list of those entries.
@@ -102,6 +103,12 @@ passes, stop and decide together: change the prompt, try another model, or recon
 `category` and `person` are restricted to the existing names through the schema, so the model cannot
 invent one. Identical category names under different parents are offered as `Parent > Child`.
 
+**Changed 2026-12-16, after the first measurement.** Small models added "current month" to questions
+that named a month, and people nobody mentioned. The model now returns only `action`, `category` and
+`person`. `month`, `year` and `relativeMonth` are read from the question by code, a listed person
+counts only when the question names them, and periods other than one month are refused by code. Ten
+extra questions, never used to adjust the prompt, are reported apart from the 20.
+
 ### Rules
 
 - **Same total as the dashboard.** Expense transactions, recurring occurrences and card
@@ -115,7 +122,7 @@ invent one. Identical category names under different parents are offered as `Par
 - Only a single month is supported. Year totals, ranges, comparisons and searches by description are
   `unsupported` in this stage.
 - No month means the current month. A month without a year means its most recent occurrence that is
-  not in the future. Code resolves dates, not the model.
+  not in the future. Code reads and resolves dates, not the model.
 - A named person overrides the person selected in the top bar; otherwise the selection applies.
 - Questions outside this scope return `unsupported`, and the page shows examples that work.
 - No results is stated plainly as R$ 0,00 with the interpretation.

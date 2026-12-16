@@ -8,6 +8,7 @@ import { parseArgs } from "node:util";
 import type { ExpenseQuery } from "../../src/domain/entities/ExpenseQuery";
 import { OllamaQuestionInterpreter } from "../../src/infrastructure/llm/OllamaQuestionInterpreter";
 import cases from "./cases.json";
+import holdout from "./holdout.json";
 import { type CaseResult, summarize } from "./score";
 
 const DEFAULT_MODELS = ["llama3.2:3b", "qwen2.5:3b"];
@@ -41,11 +42,11 @@ async function warmUp(model: string): Promise<boolean> {
   return true;
 }
 
-async function runCases(model: string): Promise<CaseResult[]> {
+async function runCases(model: string, list: { question: string; expected: object }[]): Promise<CaseResult[]> {
   const interpreter = new OllamaQuestionInterpreter(baseUrl, model);
   const results: CaseResult[] = [];
 
-  for (const { question, expected } of cases.cases) {
+  for (const { question, expected } of list) {
     const started = Date.now();
     const actual = await interpreter.interpret(question, context).catch((error) => {
       console.error(`\n  ${question}: ${reason(error)}`);
@@ -62,10 +63,10 @@ async function runCases(model: string): Promise<CaseResult[]> {
   return results;
 }
 
-function report(model: string, results: CaseResult[]): void {
+function report(title: string, results: CaseResult[]): void {
   const s = summarize(results);
   console.log(
-    `\n${model}: ${s.passed ? "PASS" : "FAIL"} - ${s.correct}/${s.total} correct, ` +
+    `\n${title}: ${s.passed ? "PASS" : "FAIL"} - ${s.correct}/${s.total} correct, ` +
       `median ${seconds(s.medianMs)}, slowest ${seconds(s.maxMs)}, ${s.errors} errors`,
   );
   for (const failure of s.failures) {
@@ -79,8 +80,13 @@ async function main(): Promise<void> {
   const { values } = parseArgs({ options: { model: { type: "string", multiple: true } } });
 
   for (const model of values.model ?? DEFAULT_MODELS) {
-    if (await warmUp(model)) report(model, await runCases(model));
-    else process.exitCode = 1;
+    if (!(await warmUp(model))) {
+      process.exitCode = 1;
+      continue;
+    }
+    report(model, await runCases(model, cases.cases));
+    // Questions the prompt was not adjusted to. A much lower score here means it was overfitted.
+    report(`${model}, unseen questions`, await runCases(model, holdout.cases));
   }
 }
 

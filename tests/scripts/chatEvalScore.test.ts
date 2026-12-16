@@ -1,4 +1,5 @@
 import cases from "../../scripts/chat-eval/cases.json";
+import holdout from "../../scripts/chat-eval/holdout.json";
 import { type CaseResult, summarize } from "../../scripts/chat-eval/score";
 import { type ExpenseQuery, UNKNOWN } from "../../src/domain/entities/ExpenseQuery";
 
@@ -79,6 +80,19 @@ describe("cases.json", () => {
     for (const { expected: query } of cases.cases) {
       expect(categories).toContain(query.category);
       expect(people).toContain(query.person);
+    }
+  });
+});
+
+describe("holdout.json", () => {
+  it("has 10 new questions that only expect listed categories and no listed person", () => {
+    const tuned = cases.cases.map((c) => c.question);
+
+    expect(holdout.cases).toHaveLength(10);
+    for (const { question, expected: query } of holdout.cases) {
+      expect(tuned).not.toContain(question);
+      expect([...cases.categories, UNKNOWN, null]).toContain(query.category);
+      expect([UNKNOWN, null]).toContain(query.person);
     }
   });
 });
