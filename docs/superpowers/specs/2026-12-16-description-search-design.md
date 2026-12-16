@@ -1,6 +1,6 @@
 # Chat stage 2: find expenses by description
 
-Status: waiting for approval. Stage 1 is in [the chat assistant design](2026-12-16-chat-assistant-design.md).
+Status: approved on 2026-12-16. Stage 1 is in [the chat assistant design](2026-12-16-chat-assistant-design.md).
 
 ## Intent
 
