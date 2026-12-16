@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Assistant: category totals over a range ("últimos 3 meses", "de janeiro a março", "desde
+  março", "em 2026"), with a subtotal per month.
 - Assistant: search expenses by description across all months and people, with a ticked total,
   and `npm run search:eval` to measure what the search misses. A local embedding model (`bge-m3`,
   variable `OLLAMA_EMBED_MODEL`) also suggests, unticked, expenses that mean the same with other

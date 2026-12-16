@@ -1,3 +1,4 @@
+import { removeRangePhrases } from "./QuestionDates";
 import { normalizeText, removeWords } from "./QuestionText";
 
 /** Words that ask about spending without saying what, who or when. */
@@ -17,7 +18,9 @@ const YEARS = /\b(0?[1-9]|1[0-2])\/20\d{2}\b|\b20\d{2}\b/g;
  * only trustworthy when there are none: each one may narrow or change what was asked.
  */
 export function unexplainedWords(question: string, explained: string[]): string[] {
-  const text = normalizeText(question).replace(DATE_PHRASES, " ").replace(YEARS, " ");
+  const text = removeRangePhrases(normalizeText(question))
+    .replace(DATE_PHRASES, " ")
+    .replace(YEARS, " ");
   const rest = removeWords(text, [...explained.filter(Boolean), ...FILLER]);
   return rest.match(/[a-z0-9]+/g) ?? [];
 }

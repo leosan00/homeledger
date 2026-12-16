@@ -17,8 +17,7 @@ const total = {
     { date: null, description: "Padaria", amount: 234.56, personId: "p" },
   ],
   categoryLabel: "Mercado",
-  month: 3,
-  year: 2026,
+  months: [{ year: 2026, month: 3, total: 1234.56 }],
   personName: null,
 };
 
@@ -74,6 +73,38 @@ describe("ChatPanel", () => {
         "Todas as categorias, março de 2026, Ana: R$ 1.000,00 (1 lançamento)",
       ),
     );
+  });
+
+  it("names a range and shows each month's total", async () => {
+    respond({
+      ...total,
+      months: [
+        { year: 2025, month: 12, total: 1000 },
+        { year: 2026, month: 1, total: 234.56 },
+      ],
+    });
+
+    ask();
+
+    await waitFor(() =>
+      expect(text()).toContain("Mercado, dezembro de 2025 a janeiro de 2026, todas as pessoas"),
+    );
+    expect(text()).toContain("dezembro de 2025R$ 1.000,00");
+    expect(text()).toContain("janeiro de 2026R$ 234,56");
+  });
+
+  it("shortens a range within one year", async () => {
+    respond({
+      ...total,
+      months: [
+        { year: 2026, month: 9, total: 1 },
+        { year: 2026, month: 11, total: 2 },
+      ],
+    });
+
+    ask();
+
+    await waitFor(() => expect(text()).toContain("setembro a novembro de 2026"));
   });
 
   it("hides every amount in privacy mode", async () => {

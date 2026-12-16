@@ -66,7 +66,7 @@ A purchase of R$ 1,200 in 12 installments creates 12 monthly installment records
 
 ## Chat assistant
 
-The "Assistente" page answers questions, in Portuguese, about how much was spent in one month.
+The "Assistente" page answers questions, in Portuguese, about how much was spent in a month or a range of months.
 
 - The total is the same as the dashboard's: expense transactions, recurring occurrences and card
   installments by the month of the transaction. Incomes and investments are excluded, and card
@@ -74,12 +74,18 @@ The "Assistente" page answers questions, in Portuguese, about how much was spent
 - A category includes its subcategories. No category means all expenses.
 - No month means the current month in `America/Sao_Paulo`. A month without a year is its most recent
   occurrence that is not in the future.
+- Ranges: "últimos N meses" is the N complete months before the current one (up to 24); "de X a Y"
+  and "entre X e Y" include both; "desde X" runs through the current month; a year, or "este ano",
+  runs from January through the current month, and a past year is whole. Months still to come are
+  left out, and a range over 36 months is refused. Each month is shown with its subtotal.
+- A question with only asking words and a range is a total of all expenses, even if the model
+  refuses it.
 - A person named in the question overrides the one selected in the top bar.
 - A category or person that does not exist is reported, never replaced by a total of everything.
 - A total is given only when every word of the question is accounted for. Otherwise the question is
   refused: a leftover word may narrow or change what was asked.
 - A category name shared by two categories is refused until it is decided whether to add them up.
-- Year totals, ranges, comparisons, incomes and searches by shop or description are not answered.
+- Comparisons, averages, days, "até", incomes and shops are not answered by this total.
 - A local model (Ollama) only interprets the question. It never calculates and never writes data.
 - Each question is independent and nothing about it is stored.
 

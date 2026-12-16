@@ -175,3 +175,8 @@ Page layout (following `DESIGN.md`), prompt wording, and script location and out
 4. The two models to compare.
 5. The answer lists the entries behind the total.
 6. No chat history and no follow-up questions until stage 4.
+
+## Added later: ranges (approved 2026-12-16)
+
+Totals also cover a range of months, read by code. The counting rules are in `SPEC.md`, under "Chat
+assistant". This replaces the one-month limit above. Comparisons, averages and days are still refused.
