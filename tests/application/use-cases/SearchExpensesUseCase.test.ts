@@ -1,4 +1,5 @@
 import { searchExpensesUseCase } from "../../../src/application/use-cases/SearchExpensesUseCase";
+import { AssistantUnavailableError } from "../../../src/domain/errors";
 
 const date = new Date("2026-03-10T00:00:00Z");
 const installment = (personId: string, amount: number) => ({ personId, amount });
@@ -94,4 +95,37 @@ it("shows only the named person's share", async () => {
 
   expect(answer.personName).toBe("Ana");
   expect(answer.rows[0]).toMatchObject({ amount: 400, personName: "Ana" });
+});
+
+// Points "passeio de navio" and anything with "cruzeiro" the same way, everything else apart.
+const embedder = {
+  embed: async (texts: string[]) => texts.map((t) => (/navio|cruzeiro/i.test(t) ? [1, 0] : [0, 1])),
+};
+const byMeaning = (query: string, other = embedder) =>
+  searchExpensesUseCase(
+    { query, today: { year: 2026, month: 12 } },
+    { ...deps(), embedder: other },
+  );
+
+it("offers, apart, expenses that mean the same with other words", async () => {
+  const answer = await byMeaning("viagem de navio");
+
+  expect(answer.rows).toEqual([]);
+  expect(answer.related.map((r) => r.description)).toContain("Passagem cruzeiro");
+  expect(answer.related.every((r) => !r.matchesAll)).toBe(true);
+  expect(answer.recurring.map((r) => r.description)).toContain("Clube cruzeiro");
+  expect(answer.relatedUnavailable).toBe(false);
+});
+
+it("still searches the words when the model is unavailable", async () => {
+  const down = {
+    embed: async () => {
+      throw new AssistantUnavailableError();
+    },
+  };
+
+  const answer = await byMeaning("passagem", down);
+
+  expect(answer.rows).toHaveLength(1);
+  expect(answer).toMatchObject({ related: [], relatedUnavailable: true });
 });

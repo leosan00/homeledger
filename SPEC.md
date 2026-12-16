@@ -85,7 +85,7 @@ The "Assistente" page answers questions, in Portuguese, about how much was spent
 
 ### Search by description
 
-A second choice on the same page finds expenses by the words of their description, without a model.
+A second choice on the same page finds expenses by the words of their description.
 
 - It covers expense transactions, card purchases, card refunds and recurring expenses, of all
   months and people. A month, year or person written in the search narrows it. A month without a
@@ -98,3 +98,6 @@ A second choice on the same page finds expenses by the words of their descriptio
 - A card purchase counts once at its full value, not by installment, so it differs from the
   dashboard. When a person is named, it shows that person's share.
 - A refund is negative. A recurring expense is listed apart and left out of the total.
+- A local embedding model also lists, unticked, the 5 descriptions closest in meaning among those
+  without any searched word. It never changes a total by itself, and without it word search works
+  as before. Its vectors are kept in the server's memory only.

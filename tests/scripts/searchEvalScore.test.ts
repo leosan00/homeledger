@@ -5,7 +5,13 @@ it("separates found, found unticked, missed and unrelated rows", () => {
     scoreSearch(
       ["Passagem cruzeiro", "Cruzeiro taxas", "MSC navio"],
       ["PASSAGEM CRUZEIRO", "Padaria", "Padaria"],
-      ["Cruzeiro taxas"],
+      ["Cruzeiro taxas", "Netflix"],
     ),
-  ).toEqual({ found: 1, foundUnticked: 1, missed: ["MSC navio"], unrelated: ["Padaria"] });
+  ).toEqual({
+    found: 1,
+    foundUnticked: 1,
+    missed: ["MSC navio"],
+    unrelated: ["Padaria"],
+    extra: ["Netflix"],
+  });
 });

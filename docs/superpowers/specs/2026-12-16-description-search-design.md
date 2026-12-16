@@ -63,6 +63,16 @@ Designed in detail after step 1 has been measured. Fixed now:
 
 It is kept only if it finds rows that word search misses without burying them in unrelated ones.
 
+Built on 2026-12-16, after an experiment with made-up descriptions (no real search set existed yet):
+
+- Texts are embedded as "despesa: X" and "despesa com X". This found 14 of 16 expected rows in the
+  top 5, against 11 for the bare text.
+- Scores of right and wrong rows overlap, so there is no threshold: the 5 closest descriptions are
+  listed, unticked.
+- Vectors are cached in the server's memory, not stored. No migration. `pgvector` waits until the
+  feature has proved useful or the first search after a restart is too slow.
+- Without the model, word search works as before.
+
 ## Not included
 
 Written answers from the rows (stage 3, which makes it RAG), follow-up questions, ranges such as

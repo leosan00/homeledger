@@ -10,6 +10,7 @@ import { createRepositories } from "../../src/app/api/_lib/repositories";
 import { todayInBrazil } from "../../src/app/api/_lib/today";
 import { searchExpensesUseCase } from "../../src/application/use-cases/SearchExpensesUseCase";
 import { prisma } from "../../src/infrastructure/database/client";
+import { CachedEmbedder, OllamaEmbedder } from "../../src/infrastructure/llm/OllamaEmbedder";
 import { type Case, scoreSearch } from "./score";
 
 const CASES = path.join(__dirname, "cases.json");
@@ -22,14 +23,30 @@ async function main(): Promise<void> {
   }
   const { cases } = JSON.parse(readFileSync(CASES, "utf8")) as { cases: Case[] };
   const repositories = createRepositories();
-  const total = { expected: 0, found: 0, foundUnticked: 0, missed: 0, unrelated: 0 };
+  const embedder = new CachedEmbedder(
+    new OllamaEmbedder(
+      process.env.OLLAMA_BASE_URL ?? "http://127.0.0.1:11434",
+      process.env.OLLAMA_EMBED_MODEL ?? "bge-m3",
+    ),
+  );
+
+  await measure("words only", cases, repositories);
+  await measure("words and meaning", cases, { ...repositories, embedder });
+}
+
+async function measure(
+  method: string,
+  cases: Case[],
+  deps: Parameters<typeof searchExpensesUseCase>[1],
+): Promise<void> {
+  const total = { expected: 0, found: 0, foundUnticked: 0, missed: 0, unrelated: 0, extra: 0 };
+  console.log(`\n== ${method}`);
 
   for (const { query, expected } of cases) {
-    const answer = await searchExpensesUseCase(
-      { query, today: todayInBrazil(new Date()) },
-      repositories,
-    );
-    const rows = [...answer.rows, ...answer.recurring];
+    const answer = await searchExpensesUseCase({ query, today: todayInBrazil(new Date()) }, deps);
+    if (answer.relatedUnavailable) throw new Error("The embedding model is unavailable.");
+
+    const rows = [...answer.rows, ...answer.related, ...answer.recurring];
     const names = (ticked: boolean) =>
       rows.filter((r) => r.matchesAll === ticked).map((r) => r.description);
     const score = scoreSearch(expected, names(true), names(false));
@@ -39,6 +56,7 @@ async function main(): Promise<void> {
     total.foundUnticked += score.foundUnticked;
     total.missed += score.missed.length;
     total.unrelated += score.unrelated.length;
+    total.extra += score.extra.length;
 
     console.log(`\n${query}: ${score.found} found, ${score.foundUnticked} found unticked`);
     for (const d of score.missed) console.log(`  missed:    ${d}`);
@@ -46,8 +64,8 @@ async function main(): Promise<void> {
   }
 
   console.log(
-    `\nword search: ${total.found} of ${total.expected} found, ${total.foundUnticked} more unticked, ` +
-      `${total.missed} missed, ${total.unrelated} unrelated`,
+    `\n${method}: ${total.found} of ${total.expected} found, ${total.foundUnticked} more unticked, ` +
+      `${total.missed} missed, ${total.unrelated} unrelated ticked, ${total.extra} unrelated unticked`,
   );
 }
 

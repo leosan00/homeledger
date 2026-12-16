@@ -26,6 +26,8 @@ const found = {
   month: null,
   year: null,
   unclearPeriod: false,
+  related: [] as ReturnType<typeof row>[],
+  relatedUnavailable: false,
   rows: [
     { ...row("Passagem cruzeiro", 4000, true), installments: 10 },
     row("Cruzeiro taxas", 600, false),
@@ -165,4 +167,26 @@ it("asks for one period at a time", async () => {
 
   await shows("Busque um mês ou um ano por vez.");
   expect(text()).not.toContain("Nenhuma despesa encontrada.");
+});
+
+const byMeaning = { ...found, rows: [], recurring: [], related: [row("MSC cabine", 900, false)] };
+
+it("offers related rows unticked and adds the ones ticked", async () => {
+  respond(byMeaning);
+
+  search();
+
+  await shows("Talvez relacionadas");
+  expect(text()).toContain("Nenhuma descrição tem essas palavras.");
+  expect(text()).toContain("Total marcado: R$ 0,00");
+  fireEvent.click(box(/MSC cabine/));
+  expect(text()).toContain("Total marcado: R$ 900,00");
+});
+
+it("says when the meaning search is unavailable", async () => {
+  respond({ ...found, relatedUnavailable: true });
+
+  search();
+
+  await shows("A busca por significado está indisponível agora.");
 });

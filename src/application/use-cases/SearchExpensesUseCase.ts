@@ -1,8 +1,10 @@
+import { AssistantUnavailableError } from "../../domain/errors";
 import type { ICategoryRepository } from "../../domain/repositories/ICategoryRepository";
 import type {
   CreditCardPurchaseWithInstallments,
   ICreditCardPurchaseRepository,
 } from "../../domain/repositories/ICreditCardPurchaseRepository";
+import type { IEmbedder } from "../../domain/repositories/IEmbedder";
 import type {
   IRefundHistory,
   ITransactionHistory,
@@ -11,12 +13,19 @@ import type { IPersonRepository } from "../../domain/repositories/IPersonReposit
 import type { IRecurringTransactionRepository } from "../../domain/repositories/IRecurringTransactionRepository";
 import { categoryLabels } from "../../domain/services/ExpenseQueryRules";
 import {
+  otherRows,
   readSearch,
   type Search,
   type SearchRecord,
   type SearchRow,
   searchExpenses,
+  searchPhrase,
 } from "../../domain/services/ExpenseSearch";
+import {
+  closestDescriptions,
+  descriptionText,
+  queryText,
+} from "../../domain/services/RelatedDescriptions";
 
 export type SearchResultRow = Omit<SearchRow, "personIds" | "categoryId"> & {
   personName: string;
@@ -27,7 +36,13 @@ export type SearchAnswer = Omit<Search, "person"> & {
   personName: string | null;
   rows: SearchResultRow[];
   recurring: SearchResultRow[];
+  /** Rows without the words that may mean the same. */
+  related: SearchResultRow[];
+  relatedUnavailable: boolean;
 };
+
+const RELATED_DESCRIPTIONS = 5;
+const NONE = { rows: [], recurring: [], unavailable: false };
 
 type Deps = {
   category: ICategoryRepository;
@@ -36,6 +51,7 @@ type Deps = {
   creditCardPurchase: ICreditCardPurchaseRepository;
   creditCardRefund: IRefundHistory;
   recurring: IRecurringTransactionRepository;
+  embedder?: IEmbedder;
 };
 
 /** What each person pays of a purchase: the sum of their installments. */
@@ -98,6 +114,35 @@ async function loadRecords(deps: Deps): Promise<SearchRecord[]> {
   ];
 }
 
+/** The rows whose descriptions are closest in meaning to what was searched. */
+async function relatedRows(
+  phrase: string,
+  others: { rows: SearchRow[]; recurring: SearchRow[] },
+  embedder: IEmbedder | undefined,
+) {
+  const descriptions = Array.from(
+    new Set([...others.rows, ...others.recurring].map((r) => r.description)),
+  );
+  if (!embedder || descriptions.length === 0) return NONE;
+
+  try {
+    const [query, ...vectors] = await embedder.embed([
+      queryText(phrase),
+      ...descriptions.map(descriptionText),
+    ]);
+    const close = new Set(closestDescriptions(query, descriptions, vectors, RELATED_DESCRIPTIONS));
+    const isClose = (row: SearchRow) => close.has(row.description);
+    return {
+      rows: others.rows.filter(isClose),
+      recurring: others.recurring.filter(isClose),
+      unavailable: false,
+    };
+  } catch (error) {
+    if (!(error instanceof AssistantUnavailableError)) throw error;
+    return { ...NONE, unavailable: true };
+  }
+}
+
 export async function searchExpensesUseCase(
   input: { query: string; today: { year: number; month: number } },
   deps: Deps,
@@ -113,7 +158,13 @@ export async function searchExpensesUseCase(
     input.today,
   );
   const person = people.find((p) => p.name === named);
-  const found = searchExpenses(records, { ...search, person: named }, person?.id ?? null);
+  const wanted = { ...search, person: named };
+  const found = searchExpenses(records, wanted, person?.id ?? null);
+  const related = await relatedRows(
+    searchPhrase(input.query, search.words),
+    otherRows(records, wanted, person?.id ?? null),
+    deps.embedder,
+  );
 
   const personNames = new Map(people.map((p) => [p.id, p.name]));
   const labels = new Map(Array.from(categoryLabels(categories), ([label, id]) => [id, label]));
@@ -127,6 +178,8 @@ export async function searchExpensesUseCase(
     ...search,
     personName: person?.name ?? null,
     rows: found.rows.map(toResultRow),
-    recurring: found.recurring.map(toResultRow),
+    recurring: [...found.recurring, ...related.recurring].map(toResultRow),
+    related: related.rows.map(toResultRow),
+    relatedUnavailable: related.unavailable,
   };
 }

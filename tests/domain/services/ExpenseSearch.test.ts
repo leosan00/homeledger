@@ -1,7 +1,9 @@
 import {
+  otherRows,
   readSearch,
   type SearchRecord,
   searchExpenses,
+  searchPhrase,
 } from "../../../src/domain/services/ExpenseSearch";
 
 const today = { year: 2027, month: 1 };
@@ -198,5 +200,25 @@ describe("ordinary questions", () => {
     expect(search([paidByOther], "presente da Ana", "a").rows).toMatchObject([
       { amount: 200, matchesAll: false, personIds: ["l"] },
     ]);
+  });
+});
+
+describe("rows without any searched word", () => {
+  it("are offered for the meaning search, within the same person and period", () => {
+    const records = [
+      record("GTA 6"),
+      record("Jogos PS5"),
+      record("Cinema", { date: new Date("2025-01-01T00:00:00Z") }),
+      record("Livro", { shares: [{ personId: "b", amount: 1 }] }),
+    ];
+
+    expect(otherRows(records, read("jogos em 2026"), "a")).toMatchObject({
+      rows: [{ description: "GTA 6", matchesAll: false }],
+      recurring: [],
+    });
+  });
+
+  it("phrases the query with its own accents and without asking words", () => {
+    expect(searchPhrase("Quanto custou o remédio, em março?", ["remedio"])).toBe("remédio");
   });
 });

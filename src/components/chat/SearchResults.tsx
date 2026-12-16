@@ -40,7 +40,21 @@ function Line({ row, when, value }: { row: SearchResultRow; when: string; value:
   );
 }
 
-function Matches({ rows, money }: { rows: SearchResultRow[]; money: Money }) {
+function hint(rows: SearchResultRow[], related: SearchResultRow[]): string | null {
+  if (rows.length === 0 && related.length > 0) {
+    return "Nenhuma descrição tem essas palavras. Veja se alguma destas é o que você procura.";
+  }
+  return rows.some((row) => row.matchesAll)
+    ? null
+    : "Nenhuma linha tem tudo o que você buscou. Marque as que valem.";
+}
+
+type MatchesProps = { rows: SearchResultRow[]; related: SearchResultRow[]; money: Money };
+
+/** Word matches, then rows related by meaning, all counted by the same ticks. */
+function Matches({ rows: matched, related, money }: MatchesProps) {
+  const rows = [...matched, ...related];
+  const note = hint(matched, related);
   const [ticked, setTicked] = useState(() => rows.map((row) => row.matchesAll));
   const cents = rows.reduce((sum, r, i) => sum + (ticked[i] ? Math.round(r.amount * 100) : 0), 0);
   const toggle = (index: number) =>
@@ -49,16 +63,15 @@ function Matches({ rows, money }: { rows: SearchResultRow[]; money: Money }) {
   return (
     <>
       <p className="font-medium">Total marcado: {money(cents / 100)}</p>
-      {rows.every((row) => !row.matchesAll) && (
-        <p className="text-sm text-muted-foreground">
-          Nenhuma linha tem tudo o que você buscou. Marque as que valem.
-        </p>
-      )}
+      {note && <p className="text-sm text-muted-foreground">{note}</p>}
       <ul className="mt-3 divide-y text-sm">
         {rows.map((row, index) => (
           // The list is replaced as a whole, so its positions are stable.
           // biome-ignore lint/suspicious/noArrayIndexKey: rows have no id
           <li key={index}>
+            {related.length > 0 && index === matched.length && (
+              <p className="pt-3 font-medium">Talvez relacionadas (pelo significado)</p>
+            )}
             <label className="flex cursor-pointer items-start gap-3 py-2">
               <input
                 type="checkbox"
@@ -104,7 +117,8 @@ function Content({ answer }: { answer: SearchAnswer }) {
 
   if (answer.unclearPeriod) return <p>Busque um mês ou um ano por vez.</p>;
   if (answer.words.length === 0) return <p>Escreva o que você comprou.</p>;
-  const empty = answer.rows.length === 0 && answer.recurring.length === 0;
+  const listed = answer.rows.length + answer.related.length;
+  const empty = listed === 0 && answer.recurring.length === 0;
 
   return (
     <>
@@ -112,7 +126,8 @@ function Content({ answer }: { answer: SearchAnswer }) {
         {answer.personName ?? "Todas as pessoas"}, {period(answer)}
       </p>
       {empty && <p>Nenhuma despesa encontrada.</p>}
-      {answer.rows.length > 0 && <Matches rows={answer.rows} money={money} />}
+      {answer.relatedUnavailable && <p>A busca por significado está indisponível agora.</p>}
+      {listed > 0 && <Matches rows={answer.rows} related={answer.related} money={money} />}
       {answer.recurring.length > 0 && <Recurring rows={answer.recurring} money={money} />}
     </>
   );

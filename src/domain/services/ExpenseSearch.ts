@@ -200,10 +200,19 @@ function payers(
   return mentioned ? { shares: record.shares, value: everyone(), aboutThem: true } : null;
 }
 
-function toRow(record: SearchRecord, search: Search, personId: string | null): SearchRow | null {
+const countWords = (words: string[], found: Set<string>) =>
+  words.filter((word) => found.has(word)).length;
+
+/** `matches` decides, from how many searched words the description has, whether it is wanted. */
+function toRow(
+  record: SearchRecord,
+  search: Search,
+  personId: string | null,
+  matches: (matched: number) => boolean,
+): SearchRow | null {
   const found = new Set(tokens(record.description));
-  const matched = search.words.filter((word) => found.has(word)).length;
-  if (matched === 0 || !inPeriod(record, search)) return null;
+  const matched = countWords(search.words, found);
+  if (!matches(matched) || !inPeriod(record, search)) return null;
 
   const paid = payers(record, found, search.person, personId);
   if (!paid) return null;
@@ -220,20 +229,41 @@ function toRow(record: SearchRecord, search: Search, personId: string | null): S
   };
 }
 
-export function searchExpenses(
+function collect(
   records: SearchRecord[],
   search: Search,
   personId: string | null,
+  matches: (matched: number) => boolean,
 ): { rows: SearchRow[]; recurring: SearchRow[] } {
-  const searched = search.unclearPeriod ? [] : records;
+  const searched = search.words.length === 0 || search.unclearPeriod ? [] : records;
   const find = (recurring: boolean) =>
     searched
       .filter((r) => (r.kind === "recurring") === recurring)
-      .flatMap((r) => toRow(r, search, personId) ?? [])
+      .flatMap((r) => toRow(r, search, personId, matches) ?? [])
       .sort(
         (a, b) =>
           Number(b.matchesAll) - Number(a.matchesAll) || b.date.getTime() - a.date.getTime(),
       );
 
   return { rows: find(false), recurring: find(true) };
+}
+
+export function searchExpenses(records: SearchRecord[], search: Search, personId: string | null) {
+  return collect(records, search, personId, (matched) => matched > 0);
+}
+
+/** The rows the words say nothing about, which only their meaning could connect to the search. */
+export function otherRows(records: SearchRecord[], search: Search, personId: string | null) {
+  const others = collect(records, search, personId, (matched) => matched === 0);
+  const unticked = (row: SearchRow) => ({ ...row, matchesAll: false });
+  return { rows: others.rows.map(unticked), recurring: others.recurring.map(unticked) };
+}
+
+/** The searched words as the user wrote them, accents included, for the meaning search. */
+export function searchPhrase(query: string, words: string[]): string {
+  return query
+    .split(/\s+/)
+    .map((part) => part.replace(/^[?!.,;:"'()]+|[?!.,;:"'()]+$/g, ""))
+    .filter((part) => tokens(part).some((token) => words.includes(token)))
+    .join(" ");
 }
