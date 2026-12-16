@@ -3,6 +3,7 @@ import { AssistantUnavailableError } from "../../../src/domain/errors";
 import { OllamaQuestionInterpreter } from "../../../src/infrastructure/llm/OllamaQuestionInterpreter";
 
 const context = { categories: ["Mercado", "Lazer"], people: ["Ana", "Felipe"] };
+const reply = { action: "total", subject: "mercado", category: "Mercado", person: null };
 const valid = { action: "total", category: "Mercado", person: null };
 const none = { month: null, year: null, relativeMonth: null };
 
@@ -20,7 +21,7 @@ afterEach(() => jest.restoreAllMocks());
 
 describe("OllamaQuestionInterpreter", () => {
   it("sends the names in the prompt and as schema enums", async () => {
-    const fetchSpy = mockContent(JSON.stringify(valid));
+    const fetchSpy = mockContent(JSON.stringify(reply));
 
     await interpret();
 
@@ -38,7 +39,7 @@ describe("OllamaQuestionInterpreter", () => {
   });
 
   it("refuses shops and brands, not words that belong to a category", async () => {
-    const fetchSpy = mockContent(JSON.stringify(valid));
+    const fetchSpy = mockContent(JSON.stringify(reply));
 
     await interpret();
 
@@ -57,16 +58,16 @@ describe("OllamaQuestionInterpreter", () => {
   });
 
   it("does not ask the model for dates", async () => {
-    const fetchSpy = mockContent(JSON.stringify(valid));
+    const fetchSpy = mockContent(JSON.stringify(reply));
 
     await interpret();
 
     const { format } = JSON.parse(String(fetchSpy.mock.calls[0][1]?.body));
-    expect(Object.keys(format.properties)).toEqual(["action", "category", "person"]);
+    expect(Object.keys(format.properties)).toEqual(["action", "subject", "category", "person"]);
   });
 
   it("takes the dates from the question, whatever the model adds", async () => {
-    mockContent(JSON.stringify({ ...valid, month: 1, relativeMonth: "current" }));
+    mockContent(JSON.stringify({ ...reply, month: 1, relativeMonth: "current" }));
 
     await expect(interpret("mercado em março de 2026")).resolves.toEqual({
       ...valid,
@@ -77,7 +78,7 @@ describe("OllamaQuestionInterpreter", () => {
   });
 
   it("is unsupported for a period that cannot be totalled, without asking the model", async () => {
-    const fetchSpy = mockContent(JSON.stringify(valid));
+    const fetchSpy = mockContent(JSON.stringify(reply));
 
     await expect(interpret("quanto gastei em 2026?")).resolves.toEqual(UNSUPPORTED_QUERY);
     expect(fetchSpy).not.toHaveBeenCalled();
@@ -88,19 +89,46 @@ describe("OllamaQuestionInterpreter", () => {
     ["uses the listed person the question names", "quanto a ana gastou?", null, "Ana"],
     ["keeps unknown for a name that is not listed", "quanto o João gastou?", "unknown", "unknown"],
   ])("%s", async (_name, question, fromModel, person) => {
-    mockContent(JSON.stringify({ ...valid, person: fromModel }));
+    mockContent(JSON.stringify({ ...reply, subject: null, person: fromModel }));
 
-    await expect(interpret(question)).resolves.toEqual({ ...valid, ...none, person });
+    await expect(interpret(question)).resolves.toEqual({
+      ...valid,
+      ...none,
+      category: null,
+      person,
+    });
   });
 
   it("is unsupported when two people are named", async () => {
-    mockContent(JSON.stringify(valid));
+    mockContent(JSON.stringify(reply));
 
     await expect(interpret("quanto Ana e Felipe gastaram?")).resolves.toEqual(UNSUPPORTED_QUERY);
   });
 
+  it.each([
+    ["no subject", "qual o total gasto em maio?", null],
+    ["a subject of filler words only", "qual o total gasto em maio?", "total gasto em maio"],
+    ["a person as the subject", "quanto a Ana gastou?", "Ana"],
+  ])("totals everything when there is %s", async (_name, question, subject) => {
+    mockContent(JSON.stringify({ ...reply, subject }));
+
+    await expect(interpret(question)).resolves.toMatchObject({ action: "total", category: null });
+  });
+
+  it("keeps the category when the subject is in the question, ignoring accents", async () => {
+    mockContent(JSON.stringify({ ...reply, subject: "remedio" }));
+
+    await expect(interpret("gastos com remédio")).resolves.toMatchObject({ category: "Mercado" });
+  });
+
+  it("is unsupported when the subject is not in the question", async () => {
+    mockContent(JSON.stringify({ ...reply, subject: "padaria" }));
+
+    await expect(interpret("qual o total gasto?")).resolves.toEqual(UNSUPPORTED_QUERY);
+  });
+
   it("gives the model worked examples", async () => {
-    const fetchSpy = mockContent(JSON.stringify(valid));
+    const fetchSpy = mockContent(JSON.stringify(reply));
 
     await interpret();
 
@@ -110,9 +138,9 @@ describe("OllamaQuestionInterpreter", () => {
 
   it.each([
     ["content that is not JSON", "claro! foi R$ 10"],
-    ["a category that is not listed", JSON.stringify({ ...valid, category: "Pets" })],
-    ["a person that is not listed", JSON.stringify({ ...valid, person: "João" })],
-    ["unsupported with other fields set", JSON.stringify({ ...valid, action: "unsupported" })],
+    ["a category that is not listed", JSON.stringify({ ...reply, category: "Pets" })],
+    ["a person that is not listed", JSON.stringify({ ...reply, person: "João" })],
+    ["unsupported with other fields set", JSON.stringify({ ...reply, action: "unsupported" })],
   ])("returns unsupported for %s", async (_name, content) => {
     mockContent(content);
 

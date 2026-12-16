@@ -6,10 +6,12 @@ import type {
   IQuestionInterpreter,
 } from "../../domain/repositories/IQuestionInterpreter";
 import { type QuestionDates, readQuestionDates } from "../../domain/services/QuestionDates";
+import { checkSubject } from "../../domain/services/QuestionSubject";
 import { normalizeText, wordsIn } from "../../domain/services/QuestionText";
 
 const ResponseSchema = z.object({
   action: z.enum(["total", "unsupported"]),
+  subject: z.string().nullable(),
   category: z.string().nullable(),
   person: z.string().nullable(),
 });
@@ -23,10 +25,11 @@ function formatSchema({ categories, people }: InterpreterContext) {
     type: "object",
     properties: {
       action: { type: "string", enum: ["total", "unsupported"] },
+      subject: { type: ["string", "null"] },
       category: nameSchema(categories),
       person: nameSchema(people),
     },
-    required: ["action", "category", "person"],
+    required: ["action", "subject", "category", "person"],
   };
 }
 
@@ -39,7 +42,8 @@ People: ${JSON.stringify(people)}
 
 Fields:
 - action: "total" when the question asks how much was spent. Otherwise "unsupported".
-- category: the listed category the question is about. null when it is about all expenses. "${UNKNOWN}" when it asks about something that matches no listed category.
+- subject: the words copied from the question that name what was bought or paid for. null when it asks about all expenses.
+- category: the listed category for the subject. null when subject is null. "${UNKNOWN}" when it asks about something that matches no listed category.
 - person: the listed person named in the question. null when no person is named. "${UNKNOWN}" when the named person is not listed.
 
 A word that clearly belongs to a listed category is that category.
@@ -47,11 +51,11 @@ Dates are handled elsewhere: ignore them.
 "unsupported": income or salary, a specific shop or brand, and anything that is not about expenses.
 
 Examples, for other lists with the categories "Pets" and "Viagem" and the person "Bia":
-"quanto foi a ração do cachorro?" -> {"action":"total","category":"Pets","person":null}
-"quanto gastei?" -> {"action":"total","category":null,"person":null}
-"quanto a Bia pagou de hotel?" -> {"action":"total","category":"Viagem","person":"Bia"}
-"gastos com academia" -> {"action":"total","category":"${UNKNOWN}","person":null}
-"quanto ganhei de salário?" -> {"action":"unsupported","category":null,"person":null}`;
+"quanto foi a ração do cachorro?" -> {"action":"total","subject":"ração do cachorro","category":"Pets","person":null}
+"quanto gastei?" -> {"action":"total","subject":null,"category":null,"person":null}
+"quanto a Bia pagou de hotel?" -> {"action":"total","subject":"hotel","category":"Viagem","person":"Bia"}
+"gastos com academia" -> {"action":"total","subject":"academia","category":"${UNKNOWN}","person":null}
+"quanto ganhei de salário?" -> {"action":"unsupported","subject":null,"category":null,"person":null}`;
 }
 
 function isKnown(name: string | null, names: string[]): boolean {
@@ -89,11 +93,15 @@ function toQuery(
   const reply = parseReply(content);
   if (!reply || reply.action === "unsupported") return UNSUPPORTED_QUERY;
 
-  const { category } = reply;
-  const invented = !isKnown(category, context.categories) || !isKnown(reply.person, context.people);
+  const subject = checkSubject(question, reply.subject, context.people);
+  const invented =
+    subject === "invented" ||
+    !isKnown(reply.category, context.categories) ||
+    !isKnown(reply.person, context.people);
   const person = namedPerson(question, context.people, reply.person);
   if (invented || person === undefined) return UNSUPPORTED_QUERY;
 
+  const category = subject === "none" ? null : reply.category;
   return { action: "total", category, person, ...dates };
 }
 
