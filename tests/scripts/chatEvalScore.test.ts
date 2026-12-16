@@ -39,6 +39,18 @@ describe("summarize", () => {
     expect(summary.failures).toHaveLength(1);
   });
 
+  it("treats no month at all as the current month, as the app does", () => {
+    const current: ExpenseQuery = { ...expected, month: null, relativeMonth: "current" };
+    const none: ExpenseQuery = { ...expected, month: null };
+
+    expect(summarize([{ ...result(none), expected: current }]).correct).toBe(1);
+    expect(summarize([{ ...result(current), expected: none }]).correct).toBe(1);
+  });
+
+  it("counts interpreter errors apart from wrong answers", () => {
+    expect(run(18, 2).errors).toBe(2);
+  });
+
   it("passes at 17 of 20 with a median of 30 seconds", () => {
     expect(run(17, 3)).toMatchObject({ correct: 17, total: 20, medianMs: 30_000, passed: true });
   });

@@ -12,8 +12,16 @@ const FIELDS = ["action", "category", "month", "year", "relativeMonth", "person"
 const MIN_ACCURACY = 0.85;
 const MAX_MEDIAN_MS = 30_000;
 
+/** The app reads "no month named" as the current month, so both spellings are the same answer. */
+function asApplied(query: ExpenseQuery): ExpenseQuery {
+  const noMonth = query.month === null && query.year === null && query.relativeMonth === null;
+  return query.action === "total" && noMonth ? { ...query, relativeMonth: "current" } : query;
+}
+
 function isCorrect({ expected, actual }: CaseResult): boolean {
-  return actual !== null && FIELDS.every((field) => actual[field] === expected[field]);
+  if (actual === null) return false;
+  const [wanted, got] = [asApplied(expected), asApplied(actual)];
+  return FIELDS.every((field) => got[field] === wanted[field]);
 }
 
 function median(sorted: number[]): number {
@@ -30,6 +38,7 @@ export function summarize(results: CaseResult[]) {
   return {
     correct,
     total: results.length,
+    errors: results.filter((r) => r.actual === null).length,
     medianMs,
     maxMs: times[times.length - 1],
     passed: correct / results.length >= MIN_ACCURACY && medianMs <= MAX_MEDIAN_MS,

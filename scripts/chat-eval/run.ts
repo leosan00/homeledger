@@ -19,6 +19,12 @@ const context = { categories: cases.categories, people: cases.people };
 
 const seconds = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
 
+/** The interpreter wraps the real failure: a refused connection, an HTTP status or a timeout. */
+function reason(error: unknown): string {
+  const cause = error instanceof Error ? error.cause : undefined;
+  return String(cause ?? error);
+}
+
 async function warmUp(model: string): Promise<boolean> {
   const started = Date.now();
   try {
@@ -26,8 +32,9 @@ async function warmUp(model: string): Promise<boolean> {
       cases.cases[0].question,
       context,
     );
-  } catch {
+  } catch (error) {
     console.error(`Ollama unreachable at ${baseUrl}, or model ${model} is not pulled.`);
+    console.error(`  ${reason(error)}`);
     return false;
   }
   console.log(`\n${model}: warm-up ${seconds(Date.now() - started)}`);
@@ -40,7 +47,10 @@ async function runCases(model: string): Promise<CaseResult[]> {
 
   for (const { question, expected } of cases.cases) {
     const started = Date.now();
-    const actual = await interpreter.interpret(question, context).catch(() => null);
+    const actual = await interpreter.interpret(question, context).catch((error) => {
+      console.error(`\n  ${question}: ${reason(error)}`);
+      return null;
+    });
     results.push({
       question,
       expected: expected as ExpenseQuery,
@@ -56,7 +66,7 @@ function report(model: string, results: CaseResult[]): void {
   const s = summarize(results);
   console.log(
     `\n${model}: ${s.passed ? "PASS" : "FAIL"} - ${s.correct}/${s.total} correct, ` +
-      `median ${seconds(s.medianMs)}, slowest ${seconds(s.maxMs)}`,
+      `median ${seconds(s.medianMs)}, slowest ${seconds(s.maxMs)}, ${s.errors} errors`,
   );
   for (const failure of s.failures) {
     console.log(`  ${failure.question}`);

@@ -43,6 +43,25 @@ describe("OllamaQuestionInterpreter", () => {
     }
   });
 
+  it("refuses shops and brands, not words that belong to a category", async () => {
+    const fetchSpy = mockContent(JSON.stringify(valid));
+
+    await interpret();
+
+    const prompt = JSON.parse(String(fetchSpy.mock.calls[0][1]?.body)).messages[0].content;
+    expect(prompt).toContain("clearly belongs to a listed category");
+    expect(prompt).toContain("specific shop or brand");
+    expect(prompt).not.toContain("brand or item");
+  });
+
+  it("keeps the cause when unavailable, to tell a missing model from a refused connection", async () => {
+    jest.spyOn(global, "fetch").mockResolvedValue({ ok: false, status: 404 } as Response);
+
+    await expect(interpret()).rejects.toMatchObject({
+      cause: expect.objectContaining({ message: "Ollama answered 404" }),
+    });
+  });
+
   it("returns the parsed query", async () => {
     mockContent(JSON.stringify(valid));
 
@@ -55,6 +74,10 @@ describe("OllamaQuestionInterpreter", () => {
     ["a category that is not listed", JSON.stringify({ ...valid, category: "Pets" })],
     ["a person that is not listed", JSON.stringify({ ...valid, person: "João" })],
     ["a year without a month", JSON.stringify({ ...valid, month: null, year: 2025 })],
+    [
+      "a year with a relative month but no month",
+      JSON.stringify({ ...valid, month: null, year: 2025, relativeMonth: "current" }),
+    ],
     ["unsupported with other fields set", JSON.stringify({ ...valid, action: "unsupported" })],
   ])("returns unsupported for %s", async (_name, content) => {
     mockContent(content);

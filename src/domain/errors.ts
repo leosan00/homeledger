@@ -27,8 +27,8 @@ export class InvalidBillingItemError extends Error {
 }
 
 export class AssistantUnavailableError extends Error {
-  constructor() {
-    super("O assistente está indisponível no momento.");
+  constructor(options?: ErrorOptions) {
+    super("O assistente está indisponível no momento.", options);
     this.name = "AssistantUnavailableError";
   }
 }

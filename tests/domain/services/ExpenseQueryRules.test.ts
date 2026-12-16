@@ -64,6 +64,33 @@ describe("categoryLabels", () => {
   });
 });
 
+describe("categoryLabels with repeated names at any depth", () => {
+  it("uses the full path when the parent is not enough", () => {
+    const labels = categoryLabels([
+      category("casa", "Casa"),
+      category("carro", "Carro"),
+      category("m1", "Manutenção", "casa"),
+      category("m2", "Manutenção", "carro"),
+      category("s1", "Seguro", "m1"),
+      category("s2", "Seguro", "m2"),
+    ]);
+
+    expect(labels.get("Casa > Manutenção > Seguro")).toBe("s1");
+    expect(labels.get("Carro > Manutenção > Seguro")).toBe("s2");
+  });
+
+  it("never drops one of two identical siblings", () => {
+    const labels = categoryLabels([
+      category("casa", "Casa"),
+      category("s1", "Seguro", "casa"),
+      category("s2", "Seguro", "casa"),
+    ]);
+
+    expect(labels.get("Casa > Seguro")).toBe("s1");
+    expect(labels.get("Casa > Seguro (2)")).toBe("s2");
+  });
+});
+
 describe("categoryWithDescendants", () => {
   it("includes every level of subcategory", () => {
     const ids = categoryWithDescendants("a", [

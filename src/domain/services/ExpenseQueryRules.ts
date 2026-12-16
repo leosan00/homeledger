@@ -12,17 +12,35 @@ export type ExpenseEntry = {
   personId: string;
 };
 
+/** Names from the root down to the category itself. */
+function categoryPath(category: CategoryNode, byId: Map<string, CategoryNode>): string[] {
+  const parent = category.parentId ? byId.get(category.parentId) : undefined;
+  return parent ? [...categoryPath(parent, byId), category.name] : [category.name];
+}
+
+/** The shortest tail of the path that no other category shares, or the whole path. */
+function shortestLabel(path: string[], allPaths: string[][]): string {
+  const tail = (names: string[], size: number) => names.slice(-size).join(" > ");
+  for (let size = 1; size < path.length; size++) {
+    const label = tail(path, size);
+    if (allPaths.filter((other) => tail(other, size) === label).length === 1) return label;
+  }
+  return path.join(" > ");
+}
+
 /** Label shown to the model and the user, mapped to the category id. */
 export function categoryLabels(categories: CategoryNode[]): Map<string, string> {
-  const nameById = new Map(categories.map((c) => [c.id, c.name]));
-  const isShared = (name: string) => categories.filter((c) => c.name === name).length > 1;
+  const byId = new Map(categories.map((c) => [c.id, c]));
+  const paths = categories.map((c) => categoryPath(c, byId));
+  const labels = new Map<string, string>();
 
-  return new Map(
-    categories.map((c) => {
-      const parent = c.parentId ? nameById.get(c.parentId) : undefined;
-      return [parent && isShared(c.name) ? `${parent} > ${c.name}` : c.name, c.id];
-    }),
-  );
+  categories.forEach((category, index) => {
+    const base = shortestLabel(paths[index], paths);
+    let label = base;
+    for (let n = 2; labels.has(label); n++) label = `${base} (${n})`;
+    labels.set(label, category.id);
+  });
+  return labels;
 }
 
 export function categoryWithDescendants(id: string, categories: CategoryNode[]): Set<string> {

@@ -66,7 +66,7 @@ category names and the "today" date they assume. No amounts or real records. The
 corrects the questions.
 
 **Script.** Sends each question to Ollama and reports, per model: correct answers (every field must
-match), the failures with expected and actual output, and median and slowest time. It runs one
+match, with "no month" equal to "current month"), the failures with expected and actual output, and median and slowest time. It runs one
 warm-up request first and reports that time separately. It runs on the server, where the speed
 matters.
 
