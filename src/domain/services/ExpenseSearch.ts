@@ -6,6 +6,8 @@ export type Search = {
   person: string | null;
   month: number | null;
   year: number | null;
+  /** A range or several periods, which the search does not do. */
+  unclearPeriod: boolean;
 };
 
 export type SearchRecord = {
@@ -50,36 +52,92 @@ const MONTHS = [
   "dezembro",
 ];
 
+/** Asking words the totals chat does not ignore. It must not: it totals only what it understands. */
+const ASKING = (
+  "eu nos gente pra pro pras pros pelo pela sobre custa custou custaram comprei comprou compramos " +
+  "comprado ficou deu gastaram gastaria gastando pagamos pagaram quero queria ver saber esse essa " +
+  "este esta nesse neste"
+).split(" ");
+
+/** Endings that change in the plural. Both sides go through this, so it need not be a real word. */
+const PLURALS: [RegExp, string][] = [
+  [/ns$/, "m"],
+  [/^maes$/, "mae"],
+  [/(oes|aes)$/, "ao"],
+  [/(?<=..)([aeou])is$/, "$1l"],
+  [/(?<=..)s$/, ""],
+  // "flores" and "luzes" leave an "e" behind; "árvore" loses its own, so that both still meet.
+  [/(?<=.[rz])e$/, ""],
+];
+
 function singular(word: string): string {
-  if (word.endsWith("ns")) return `${word.slice(0, -2)}m`;
-  if (word.endsWith("oes")) return `${word.slice(0, -3)}ao`;
-  return word.length > 3 && word.endsWith("s") ? word.slice(0, -1) : word;
+  return PLURALS.reduce(
+    (result, [ending, replacement]) => result.replace(ending, replacement),
+    word,
+  );
 }
 
 function tokens(text: string): string[] {
   return (normalizeText(text).match(/[a-z0-9]+/g) ?? []).map(singular);
 }
 
-/** A month without a year is its latest occurrence that is not in the future. */
-function readPeriod(text: string, today: Month): Pick<Search, "month" | "year"> {
-  if (/\b(mes passado|ultimo mes|mes anterior)\b/.test(text)) {
-    return today.month === 1
-      ? { month: 12, year: today.year - 1 }
-      : { month: today.month - 1, year: today.year };
-  }
-  if (/\b((n?es[st]e|d?es[st]e) mes|mes atual)\b/.test(text)) {
-    return { month: today.month, year: today.year };
-  }
-  const numeric = /\b(0?[1-9]|1[0-2])\/(20\d{2})\b/.exec(text);
-  if (numeric) return { month: Number(numeric[1]), year: Number(numeric[2]) };
+const RANGES = /\b(desde|ate|a partir|antes|depois|entre)\b/;
+const SPANS = /\b((ultim|proxim)[oa]s (\d+ )?(dias|semanas|meses|anos)|trimestre|semestre)\b/;
+const CURRENT_MONTH = /\b((n?es[st]e|d?es[st]e) mes|mes atual)\b/g;
+const PREVIOUS_MONTH = /\b(mes passado|ultimo mes|mes anterior)\b/g;
+const THIS_YEAR = /\b((n?es[st]e|d?es[st]e) ano|ano atual)\b/g;
+const LAST_YEAR = /\bano passado\b/g;
+const NUMERIC_MONTH = /\b(0?[1-9]|1[0-2])\/(20\d{2})\b/g;
+const NO_PERIOD = { month: null, year: null, unclearPeriod: false };
+const UNCLEAR = { month: null, year: null, unclearPeriod: true };
 
-  const named = MONTHS.findIndex((name) => new RegExp(`\\b${name}\\b`).test(text));
-  const written = /\b20\d{2}\b/.exec(text);
-  const year = written ? Number(written[0]) : null;
-  if (named < 0) return { month: null, year };
+type Period = Pick<Search, "month" | "year" | "unclearPeriod">;
+type Found = { months: (Month | number)[]; years: number[] };
 
-  const month = named + 1;
-  return { month, year: year ?? (month > today.month ? today.year - 1 : today.year) };
+function periodsNamed(text: string, today: Month): Found {
+  const previous =
+    today.month === 1
+      ? { year: today.year - 1, month: 12 }
+      : { year: today.year, month: today.month - 1 };
+  const numeric = Array.from(text.match(NUMERIC_MONTH) ?? [], (found) => {
+    const [month, year] = found.split("/").map(Number);
+    return { month, year };
+  });
+  const rest = text.replace(NUMERIC_MONTH, " ");
+  const times = (pattern: RegExp) => (rest.match(pattern) ?? []).length;
+
+  return {
+    months: [
+      ...numeric,
+      ...Array<Month>(times(PREVIOUS_MONTH)).fill(previous),
+      ...Array<Month>(times(CURRENT_MONTH)).fill(today),
+      ...MONTHS.flatMap((name, i) => (new RegExp(`\\b${name}\\b`).test(rest) ? [i + 1] : [])),
+    ],
+    years: [
+      ...Array<number>(times(LAST_YEAR)).fill(today.year - 1),
+      ...Array<number>(times(THIS_YEAR)).fill(today.year),
+      ...Array.from(rest.match(/\b20\d{2}\b/g) ?? [], Number),
+    ],
+  };
+}
+
+/**
+ * One month or one year. A range or several periods are unclear: searching only part of one would
+ * total less than was asked. A month without a year is its latest occurrence not in the future.
+ */
+function readPeriod(text: string, today: Month): Period {
+  const { months, years } = periodsNamed(text, today);
+  const dated = months.length + years.length > 0;
+  if (SPANS.test(text) || (dated && RANGES.test(text))) return UNCLEAR;
+  if (months.length > 1 || years.length > 1) return UNCLEAR;
+
+  const [month] = months;
+  const year = years[0] ?? null;
+  if (month === undefined) return { ...NO_PERIOD, year };
+  if (typeof month !== "number") return { ...month, unclearPeriod: false };
+
+  const latest = month > today.month ? today.year - 1 : today.year;
+  return { month, year: year ?? latest, unclearPeriod: false };
 }
 
 export function readSearch(query: string, people: string[], today: Month): Search {
@@ -87,7 +145,14 @@ export function readSearch(query: string, people: string[], today: Month): Searc
   const named = wordsIn(text, people);
 
   return {
-    words: Array.from(new Set(unexplainedWords(query, people).map(singular))),
+    words: Array.from(
+      new Set(
+        unexplainedWords(text.replace(THIS_YEAR, " ").replace(LAST_YEAR, " "), [
+          ...people,
+          ...ASKING,
+        ]).map(singular),
+      ),
+    ),
     person: named.length === 1 ? named[0] : null,
     // Names go first, so that a person called Marco is not the month of March.
     ...readPeriod(removeWords(text, people), today),
@@ -112,11 +177,17 @@ function toRow(record: SearchRecord, search: Search, personId: string | null): S
   const matched = search.words.filter((word) => found.has(word)).length;
   if (matched === 0 || !inPeriod(record, search)) return null;
 
-  const shares = record.shares.filter((s) => !personId || s.personId === personId);
+  const own = record.shares.filter((s) => !personId || s.personId === personId);
+  // "presente da Ana" may be a present for Ana that someone else paid: list it, without adding it.
+  const aboutThem =
+    own.length === 0 &&
+    search.person !== null &&
+    tokens(search.person ?? "").every((t) => found.has(t));
+  const shares = aboutThem ? record.shares : own;
   if (shares.length === 0) return null;
 
   const shared = shares.reduce((sum, s) => sum + Math.round(s.amount * 100), 0) / 100;
-  const value = personId ? shared : (record.totalAmount ?? shared);
+  const value = personId && !aboutThem ? shared : (record.totalAmount ?? shared);
 
   return {
     description: record.description,
@@ -126,7 +197,7 @@ function toRow(record: SearchRecord, search: Search, personId: string | null): S
     personIds: shares.map((s) => s.personId),
     amount: record.kind === "refund" ? -value : value,
     installments: record.installments ?? 1,
-    matchesAll: matched === search.words.length,
+    matchesAll: !aboutThem && matched === search.words.length,
   };
 }
 
@@ -135,8 +206,9 @@ export function searchExpenses(
   search: Search,
   personId: string | null,
 ): { rows: SearchRow[]; recurring: SearchRow[] } {
+  const searched = search.unclearPeriod ? [] : records;
   const find = (recurring: boolean) =>
-    records
+    searched
       .filter((r) => (r.kind === "recurring") === recurring)
       .flatMap((r) => toRow(r, search, personId) ?? [])
       .sort(

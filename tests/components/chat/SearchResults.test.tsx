@@ -25,6 +25,7 @@ const found = {
   personName: null,
   month: null,
   year: null,
+  unclearPeriod: false,
   rows: [
     { ...row("Passagem cruzeiro", 4000, true), installments: 10 },
     row("Cruzeiro taxas", 600, false),
@@ -147,4 +148,21 @@ it("drops the previous answer when the choice changes", async () => {
 
   expect(text()).not.toContain("Total marcado");
   expect(screen.getByRole("button", { name: "Perguntar" })).toBeDefined();
+});
+
+it("says when no row has every word, instead of only showing zero", async () => {
+  respond({ ...found, rows: [row("Cruzeiro taxas", 600, false)] });
+
+  search();
+
+  await shows("Nenhuma linha tem tudo o que você buscou. Marque as que valem.");
+});
+
+it("asks for one period at a time", async () => {
+  respond({ ...found, unclearPeriod: true, rows: [], recurring: [] });
+
+  search();
+
+  await shows("Busque um mês ou um ano por vez.");
+  expect(text()).not.toContain("Nenhuma despesa encontrada.");
 });

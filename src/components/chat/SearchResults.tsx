@@ -49,6 +49,11 @@ function Matches({ rows, money }: { rows: SearchResultRow[]; money: Money }) {
   return (
     <>
       <p className="font-medium">Total marcado: {money(cents / 100)}</p>
+      {rows.every((row) => !row.matchesAll) && (
+        <p className="text-sm text-muted-foreground">
+          Nenhuma linha tem tudo o que você buscou. Marque as que valem.
+        </p>
+      )}
       <ul className="mt-3 divide-y text-sm">
         {rows.map((row, index) => (
           // The list is replaced as a whole, so its positions are stable.
@@ -97,6 +102,7 @@ function Content({ answer }: { answer: SearchAnswer }) {
   const { hidden } = usePrivacy();
   const money = (value: number) => maskCurrency(currency.format(value), hidden);
 
+  if (answer.unclearPeriod) return <p>Busque um mês ou um ano por vez.</p>;
   if (answer.words.length === 0) return <p>Escreva o que você comprou.</p>;
   const empty = answer.rows.length === 0 && answer.recurring.length === 0;
 

@@ -6,7 +6,7 @@ import {
 
 const today = { year: 2027, month: 1 };
 const read = (query: string) => readSearch(query, ["Ana", "Leo"], today);
-const anything = { words: [], person: null, month: null, year: null };
+const anything = { words: [], person: null, month: null, year: null, unclearPeriod: false };
 
 describe("readSearch", () => {
   it("separates the words from the month and year", () => {
@@ -15,6 +15,7 @@ describe("readSearch", () => {
       person: null,
       month: 3,
       year: 2026,
+      unclearPeriod: false,
     });
   });
 
@@ -146,5 +147,56 @@ describe("searchExpenses", () => {
       personIds: ["b"],
     });
     expect(search([purchase], "cruzeiro", "c").rows).toEqual([]);
+  });
+});
+
+describe("ordinary questions", () => {
+  it.each([
+    ["quanto eu gastei com uber", ["uber"]],
+    ["quanto a gente gastou pra ir de uber", ["ir", "uber"]],
+    ["quanto custou a geladeira", ["geladeira"]],
+    ["o que comprei de geladeira", ["geladeira"]],
+    ["quanto ficou o uber", ["uber"]],
+  ])("ignores the asking words of %p", (query, words) => {
+    expect(read(query).words).toEqual(words);
+  });
+
+  it("reads this year and last year", () => {
+    expect(read("uber este ano")).toMatchObject({ words: ["uber"], year: 2027 });
+    expect(read("uber no ano passado")).toMatchObject({ words: ["uber"], year: 2026 });
+  });
+
+  it.each([
+    ["flor", "Flores"],
+    ["material", "Materiais"],
+    ["hotéis", "Hotel"],
+    ["aluguel", "Aluguéis"],
+    ["luz", "Luzes"],
+    ["árvore", "Árvores"],
+    ["pão", "Pães"],
+    ["mãe", "Mães"],
+    ["pai", "Pais"],
+  ])("matches %s with %s", (query, description) => {
+    expect(search([record(description)], query).rows).toMatchObject([{ matchesAll: true }]);
+  });
+
+  it.each([
+    "uber de janeiro a março",
+    "uber março e abril",
+    "uber em 2025 e 2026",
+    "uber desde março",
+    "uber até março de 2026",
+    "uber nos últimos 3 meses",
+  ])("does not search part of the period of %p", (query) => {
+    expect(read(query).unclearPeriod).toBe(true);
+    expect(search([record("Uber")], query)).toEqual({ rows: [], recurring: [] });
+  });
+
+  it("lists, unticked, what mentions the named person but someone else paid", () => {
+    const paidByOther = record("Presente Ana", { shares: [{ personId: "l", amount: 200 }] });
+
+    expect(search([paidByOther], "presente da Ana", "a").rows).toMatchObject([
+      { amount: 200, matchesAll: false, personIds: ["l"] },
+    ]);
   });
 });

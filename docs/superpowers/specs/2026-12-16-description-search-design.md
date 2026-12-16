@@ -26,7 +26,10 @@ No model and no schema change.
   description**. An explicit choice, so nothing guesses what the question means.
 - Matching ignores accents, capitals, plurals and filler words ("quanto foi o...").
 - A row matching every word is ticked. A row matching only some is listed unticked, below.
-- All months and all people, unless a person or a month is named.
+- All months and all people, unless a person, a month or a year is named. A range or several
+  periods are refused (added after review).
+- With a person named, rows that mention them but were paid by another are listed unticked (added
+  after review).
 - Each row shows description, person, category, month and value.
 - The total adds the ticked rows and changes as they are ticked or unticked.
 - The privacy mask applies to values.

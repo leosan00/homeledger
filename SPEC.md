@@ -91,6 +91,8 @@ A second choice on the same page finds expenses by the words of their descriptio
   months and people. A month, year or person written in the search narrows it. A month without a
   year is its latest occurrence that is not in the future. The person selected in the top bar is
   not used.
+- A range or more than one month or year is refused, never searched in part.
+- With a person named, a row that only mentions them, paid by someone else, is listed unticked.
 - Accents, capitals, plurals and filler words are ignored. Rows with every word are ticked; rows
   with only some are listed unticked. The total adds the ticked rows.
 - A card purchase counts once at its full value, not by installment, so it differs from the
