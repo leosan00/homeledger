@@ -4,7 +4,7 @@ import { OllamaQuestionInterpreter } from "../../../src/infrastructure/llm/Ollam
 // Every case here once produced a confident total of the wrong thing.
 const context = {
   categories: ["Mercado", "Feira", "Aluguel", "Água", "Trabalho", "Uber/Taxi", "Roupas"],
-  people: ["Leonardo Santos", "Ana"],
+  people: ["Bruno Tavares", "Ana"],
 };
 
 type Reply = { subject?: string | null; category?: string | null; person?: string | null };
@@ -44,9 +44,9 @@ describe("never totals more, or other, than was asked", () => {
   });
 
   it.each([
-    ["a first name only", "Quanto o Leonardo gastou em março?", "Leonardo Santos"],
+    ["a first name only", "Quanto o Bruno gastou em março?", "Bruno Tavares"],
     ["a nickname", "Quanto a Aninha gastou em março?", "Ana"],
-    ["an unlisted name the model ignores", "Quanto o leo gastou em março?", null],
+    ["an unlisted name the model ignores", "Quanto o bru gastou em março?", null],
   ])("does not total everyone for %s", async (_name, question, person) => {
     await expect(interpret(question, { person })).resolves.toEqual(UNSUPPORTED_QUERY);
   });
@@ -128,7 +128,7 @@ describe("a period the model refuses", () => {
   it.each([
     "quanto ganhei em 2026?",
     "qual categoria gastei mais em 2026?",
-    "quanto a Ana e o Leonardo Santos gastaram em 2026?",
+    "quanto a Ana e o Bruno Tavares gastaram em 2026?",
     "quanto gastei em março?",
   ])("stays refused: %s", async (question) => {
     await expect(refused(question)).resolves.toEqual(UNSUPPORTED_QUERY);
