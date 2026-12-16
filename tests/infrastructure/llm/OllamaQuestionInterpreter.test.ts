@@ -3,7 +3,7 @@ import { AssistantUnavailableError } from "../../../src/domain/errors";
 import { OllamaQuestionInterpreter } from "../../../src/infrastructure/llm/OllamaQuestionInterpreter";
 
 const context = { categories: ["Mercado", "Lazer"], people: ["Ana", "Felipe"] };
-const reply = { action: "total", subject: "mercado", category: "Mercado", person: null };
+const reply = { action: "total", subject: "comida", category: "Mercado", person: null };
 const valid = { action: "total", category: "Mercado", person: null };
 const none = { month: null, year: null, relativeMonth: null };
 
@@ -14,7 +14,7 @@ function mockContent(content: string) {
   } as Response);
 }
 
-const interpret = (question = "quanto em mercado?") =>
+const interpret = (question = "quanto em comida?") =>
   new OllamaQuestionInterpreter("http://ollama", "m").interpret(question, context);
 
 afterEach(() => jest.restoreAllMocks());
@@ -32,7 +32,7 @@ describe("OllamaQuestionInterpreter", () => {
     expect(body.options.temperature).toBe(0);
     expect(body.format.properties.category.enum).toEqual(["Mercado", "Lazer", "unknown", null]);
     expect(body.format.properties.person.enum).toEqual(["Ana", "Felipe", "unknown", null]);
-    expect(body.messages[1]).toEqual({ role: "user", content: "quanto em mercado?" });
+    expect(body.messages[1]).toEqual({ role: "user", content: "quanto em comida?" });
     for (const name of [...context.categories, ...context.people]) {
       expect(body.messages[0].content).toContain(name);
     }
@@ -85,7 +85,7 @@ describe("OllamaQuestionInterpreter", () => {
   });
 
   it.each([
-    ["drops a listed person the question does not name", "quanto em mercado?", "Ana", null],
+    ["drops a listed person the question does not name", "quanto em comida?", "Ana", null],
     ["uses the listed person the question names", "quanto a ana gastou?", null, "Ana"],
     ["keeps unknown for a name that is not listed", "quanto o João gastou?", "unknown", "unknown"],
   ])("%s", async (_name, question, fromModel, person) => {
@@ -125,6 +125,18 @@ describe("OllamaQuestionInterpreter", () => {
     mockContent(JSON.stringify({ ...reply, subject: "padaria" }));
 
     await expect(interpret("qual o total gasto?")).resolves.toEqual(UNSUPPORTED_QUERY);
+  });
+
+  it("takes a category the question names over the model's choice", async () => {
+    mockContent(JSON.stringify({ ...reply, subject: null, category: "Lazer" }));
+
+    await expect(interpret("quanto em mercado?")).resolves.toMatchObject({ category: "Mercado" });
+  });
+
+  it("is unsupported when the question names two categories", async () => {
+    mockContent(JSON.stringify({ ...reply, subject: null }));
+
+    await expect(interpret("mercado e lazer")).resolves.toEqual(UNSUPPORTED_QUERY);
   });
 
   it("gives the model worked examples", async () => {

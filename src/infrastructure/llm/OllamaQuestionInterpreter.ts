@@ -5,6 +5,7 @@ import type {
   InterpreterContext,
   IQuestionInterpreter,
 } from "../../domain/repositories/IQuestionInterpreter";
+import { findMentionedCategory } from "../../domain/services/CategoryMention";
 import { type QuestionDates, readQuestionDates } from "../../domain/services/QuestionDates";
 import { checkSubject } from "../../domain/services/QuestionSubject";
 import { normalizeText, wordsIn } from "../../domain/services/QuestionText";
@@ -84,6 +85,24 @@ function namedPerson(
   return named[0] ?? (fromModel === UNKNOWN ? UNKNOWN : null);
 }
 
+/**
+ * A category written in the question wins. Otherwise the model's choice stands, as long as the
+ * question says what it is about. Returns undefined when no single answer can be trusted.
+ */
+function chooseCategory(
+  question: string,
+  context: InterpreterContext,
+  reply: { subject: string | null; category: string | null },
+): string | null | undefined {
+  const mention = findMentionedCategory(question, context.categories, context.people);
+  if (mention.kind === "several") return undefined;
+  if (mention.kind === "one") return mention.label;
+
+  const subject = checkSubject(question, reply.subject, context.people);
+  if (subject === "invented" || !isKnown(reply.category, context.categories)) return undefined;
+  return subject === "none" ? null : reply.category;
+}
+
 function toQuery(
   content: string,
   question: string,
@@ -93,15 +112,12 @@ function toQuery(
   const reply = parseReply(content);
   if (!reply || reply.action === "unsupported") return UNSUPPORTED_QUERY;
 
-  const subject = checkSubject(question, reply.subject, context.people);
-  const invented =
-    subject === "invented" ||
-    !isKnown(reply.category, context.categories) ||
-    !isKnown(reply.person, context.people);
-  const person = namedPerson(question, context.people, reply.person);
-  if (invented || person === undefined) return UNSUPPORTED_QUERY;
+  const category = chooseCategory(question, context, reply);
+  const person = isKnown(reply.person, context.people)
+    ? namedPerson(question, context.people, reply.person)
+    : undefined;
+  if (category === undefined || person === undefined) return UNSUPPORTED_QUERY;
 
-  const category = subject === "none" ? null : reply.category;
   return { action: "total", category, person, ...dates };
 }
 
