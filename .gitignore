@@ -64,3 +64,6 @@ node_modules/
 # generated mutation-testing reports
 /reports/mutation/
 /.stryker-tmp/
+
+# private searches used by npm run search:eval
+/scripts/search-eval/cases.json

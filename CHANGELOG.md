@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Assistant: search expenses by description across all months and people, with a ticked total,
+  and `npm run search:eval` to measure what the search misses. A local embedding model (`bge-m3`,
+  variable `OLLAMA_EMBED_MODEL`) also suggests, unticked, expenses that mean the same with other
+  words. No schema change.
 - Assistente (experimental): a new page that answers how much was spent in a month, by category and person, for questions written in Portuguese. A local model served by Ollama only interprets the question; dates, category names written in it and the total are handled by code, using the same rules as the dashboard. `POST /api/chat` accepts `{ question }` and answers `503` when the model is unavailable. Uses `OLLAMA_BASE_URL` and `OLLAMA_MODEL`. No schema change. `npm run chat:eval` measures how well models interpret a set of questions; none has reached the 17 of 20 pass mark yet (best 16 of 20), so check the interpretation shown with each answer.
 
 - Milhas: new "Simular compra" on the program page. Enter the points and the amount paid for a promotion and it shows the effective cost per 1k, where it lands against the program's reference price range, the average cost of your remaining FIFO lots before and after the purchase, and the average value of your past redemptions (with the projected ROI), ending in a verdict: worth it, within the reference, caution (the average redemption would not cover it), not worth it, or no reference. Programs get an optional reference price per 1k (minimum and/or maximum, for example LATAM 24 to 26, Smiles about 16), set in the new "Editar programa" dialog or when creating a program. Schema: `LoyaltyProgram.referenceMinPer1kBrl` and `referenceMaxPer1kBrl` (nullable, additive migration `20261124120000_add_loyalty_program_reference_range`). The program report summary now also returns `currentLotsPoints`, `currentLotsCostBrl`, `currentCostPer1kPoints` and `avgRedeemValuePer1k`.

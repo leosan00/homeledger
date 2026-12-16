@@ -1,6 +1,7 @@
 import type { PrismaClient } from "@prisma/client";
 import type { CreditCardRefundRecord } from "../../domain/entities/CreditCardRefund";
 import type { ICreditCardRefundRepository } from "../../domain/repositories/ICreditCardRefundRepository";
+import type { IRefundHistory } from "../../domain/repositories/IExpenseHistory";
 
 function refundToRecord(row: {
   id: string;
@@ -30,7 +31,9 @@ function refundToRecord(row: {
   };
 }
 
-export class PrismaCreditCardRefundRepository implements ICreditCardRefundRepository {
+export class PrismaCreditCardRefundRepository
+  implements ICreditCardRefundRepository, IRefundHistory
+{
   constructor(private readonly prisma: PrismaClient) {}
 
   async save(refund: Omit<CreditCardRefundRecord, "createdAt">): Promise<CreditCardRefundRecord> {
@@ -49,6 +52,11 @@ export class PrismaCreditCardRefundRepository implements ICreditCardRefundReposi
       },
     });
     return refundToRecord(result);
+  }
+
+  async findAll(): Promise<CreditCardRefundRecord[]> {
+    const rows = await this.prisma.creditCardRefund.findMany();
+    return rows.map(refundToRecord);
   }
 
   async findByMonth(year: number, month: number): Promise<CreditCardRefundRecord[]> {
