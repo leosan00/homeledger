@@ -1,0 +1,6 @@
+{
+  "cases": [
+    { "query": "passagem do cruzeiro", "expected": ["Passagem cruzeiro", "Cruzeiro taxas"] },
+    { "query": "viagem de navio", "expected": ["Passagem cruzeiro"] }
+  ]
+}

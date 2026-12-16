@@ -24,7 +24,8 @@
     "pr:review": "node scripts/pr-checks/analyze-diff.cjs",
     "mutation:test": "stryker run",
     "mutation:report": "node scripts/quality/mutation-report.cjs",
-    "chat:eval": "tsx scripts/chat-eval/run.ts"
+    "chat:eval": "tsx scripts/chat-eval/run.ts",
+    "search:eval": "tsx scripts/search-eval/run.ts"
   },
   "jest": {
     "preset": "ts-jest",
