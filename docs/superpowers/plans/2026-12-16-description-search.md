@@ -109,5 +109,6 @@ function searchExpensesUseCase(input: { query: string; today: { year: number; mo
 - [ ] **Step 4:** `npm run agent:check`, the gate in `AGENTS.md`. Its quality ratchet cannot run on Windows:
   if it still fails there, run `npx jest`, `npx tsc --noEmit`, `npx biome check src tests`,
   `npm run test:quality`, `npm run build`, `npx prisma validate` and `npm run pr:review`, and report the
-  gate as not passed. CI on Linux is the authoritative run.
+  gate as not passed. CI on Linux is the authoritative run. Still compare coverage, file size and
+  function size with `quality-baseline.json`, and give each new domain file a mirrored test.
 - [ ] **Step 5:** Run the app, try one search, then commit `feat(chat): add search by description to the assistant`.
