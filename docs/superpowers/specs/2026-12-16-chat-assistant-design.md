@@ -95,7 +95,7 @@ passes, stop and decide together: change the prompt, try another model, or recon
   "month": "1-12 or null",
   "year": "number or null",
   "relativeMonth": "current | previous | null",
-  "person": "one of the existing people, or null"
+  "person": "one of the existing people, \"unknown\", or null"
 }
 ```
 
