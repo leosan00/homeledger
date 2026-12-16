@@ -181,6 +181,25 @@ host cannot report itself — the host being off, or a power cut. Only an opaque
 network; no application data is sent. Leave `HOMELEDGER_HEARTBEAT_URL` unset and the timer still
 self-heals a dead app and records failures in the journal, but nothing will notify you.
 
+### 10. Ollama (chat assistant and categorization)
+
+The app works without it: the chat reports that the assistant is unavailable, and imports skip AI
+suggestions. To enable it, install Ollama on the host and pull the model:
+
+```bash
+curl -fsSL https://ollama.com/install.sh | sh
+ollama pull llama3.2:3b
+```
+
+Add to `/srv/homeledger/shared/.env`, then restart `homeledger.service`:
+
+```bash
+OLLAMA_BASE_URL=http://127.0.0.1:11434
+OLLAMA_MODEL=llama3.2:3b
+```
+
+Ollama has no password. Keep it listening on `127.0.0.1` only, which is its default.
+
 ## Operations
 
 ```bash

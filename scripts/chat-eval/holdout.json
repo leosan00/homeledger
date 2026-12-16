@@ -1,0 +1,114 @@
+{
+  "cases": [
+    {
+      "question": "quanto foi o mercado de junho?",
+      "expected": {
+        "action": "total",
+        "category": "Mercado",
+        "month": 6,
+        "year": null,
+        "relativeMonth": null,
+        "person": null
+      }
+    },
+    {
+      "question": "Quanto deixei em restaurantes no mês passado?",
+      "expected": {
+        "action": "total",
+        "category": "Restaurante",
+        "month": null,
+        "year": null,
+        "relativeMonth": "previous",
+        "person": null
+      }
+    },
+    {
+      "question": "gastos com uniforme e sapatos em fevereiro",
+      "expected": {
+        "action": "total",
+        "category": "Vestuário",
+        "month": 2,
+        "year": null,
+        "relativeMonth": null,
+        "person": null
+      }
+    },
+    {
+      "question": "Quanto paguei de consulta médica em julho de 2026?",
+      "expected": {
+        "action": "total",
+        "category": "Saúde",
+        "month": 7,
+        "year": 2026,
+        "relativeMonth": null,
+        "person": null
+      }
+    },
+    {
+      "question": "qual o total gasto em maio?",
+      "expected": {
+        "action": "total",
+        "category": null,
+        "month": 5,
+        "year": null,
+        "relativeMonth": null,
+        "person": null
+      }
+    },
+    {
+      "question": "Quanto foi de cinema e shows este mês?",
+      "expected": {
+        "action": "total",
+        "category": "Lazer",
+        "month": null,
+        "year": null,
+        "relativeMonth": "current",
+        "person": null
+      }
+    },
+    {
+      "question": "Quanto o Carlos gastou em abril?",
+      "expected": {
+        "action": "total",
+        "category": null,
+        "month": 4,
+        "year": null,
+        "relativeMonth": null,
+        "person": "unknown"
+      }
+    },
+    {
+      "question": "Quanto gastei com jardinagem em setembro?",
+      "expected": {
+        "action": "total",
+        "category": "unknown",
+        "month": 9,
+        "year": null,
+        "relativeMonth": null,
+        "person": null
+      }
+    },
+    {
+      "question": "Quanto entrou de dinheiro este mês?",
+      "expected": {
+        "action": "unsupported",
+        "category": null,
+        "month": null,
+        "year": null,
+        "relativeMonth": null,
+        "person": null
+      }
+    },
+    {
+      "question": "Quanto gastei nos últimos 6 meses?",
+      "expected": {
+        "action": "unsupported",
+        "category": null,
+        "month": null,
+        "year": null,
+        "relativeMonth": null,
+        "person": null
+      }
+    }
+  ]
+}
