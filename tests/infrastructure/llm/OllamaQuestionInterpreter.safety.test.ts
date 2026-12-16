@@ -65,7 +65,6 @@ describe("never totals more, or other, than was asked", () => {
     "quanto gastei no Natal?",
     "quanto gastei em 15/03/2026?",
     "quanto gastei em dezembro passado?",
-    "quanto gastei desde março?",
     "quanto gastei até março?",
     "quanto gastei a partir de março?",
     "gasto médio por mês",
@@ -80,9 +79,58 @@ describe("never totals more, or other, than was asked", () => {
     await expect(interpret(question)).resolves.toEqual(UNSUPPORTED_QUERY);
   });
 
+  it.each([
+    ["nos últimos 3 meses", { kind: "last", months: 3 }],
+    ["de janeiro a março", { kind: "between", from: 1, to: 3, year: null }],
+    ["desde março", { kind: "since", month: 3, year: null }],
+    ["em 2026", { kind: "year", year: 2026 }],
+  ])("totals a category %s", async (when, period) => {
+    const question = `quanto gastei em mercado ${when}?`;
+
+    await expect(interpret(question, { subject: when })).resolves.toMatchObject({
+      action: "total",
+      category: "Mercado",
+      period,
+    });
+  });
+
   it("does not report a person nobody mentioned", async () => {
     await expect(
       interpret("quanto gastei em mercado?", { person: UNKNOWN }),
     ).resolves.toMatchObject({ category: "Mercado", person: null });
+  });
+});
+
+describe("a period the model refuses", () => {
+  const refused = (question: string) => {
+    const content = JSON.stringify({
+      action: "unsupported",
+      subject: null,
+      category: null,
+      person: null,
+    });
+    jest.spyOn(global, "fetch").mockResolvedValue({
+      ok: true,
+      json: async () => ({ message: { content } }),
+    } as Response);
+    return new OllamaQuestionInterpreter("http://ollama", "m").interpret(question, context);
+  };
+
+  it("is still everything spent, when the question says nothing else", async () => {
+    await expect(refused("quanto a Ana gastou em 2026?")).resolves.toMatchObject({
+      action: "total",
+      category: null,
+      person: "Ana",
+      period: { kind: "year", year: 2026 },
+    });
+  });
+
+  it.each([
+    "quanto ganhei em 2026?",
+    "qual categoria gastei mais em 2026?",
+    "quanto a Ana e o Leonardo Santos gastaram em 2026?",
+    "quanto gastei em março?",
+  ])("stays refused: %s", async (question) => {
+    await expect(refused(question)).resolves.toEqual(UNSUPPORTED_QUERY);
   });
 });

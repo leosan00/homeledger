@@ -185,14 +185,7 @@
     },
     {
       "question": "Quanto gastei em 2026?",
-      "expected": {
-        "action": "unsupported",
-        "category": null,
-        "month": null,
-        "year": null,
-        "relativeMonth": null,
-        "person": null
-      }
+      "expected": { "action": "total", "category": null, "month": null, "year": null, "relativeMonth": null, "person": null, "period": { "kind": "year", "year": 2026 } }
     },
     {
       "question": "Quanto recebi de salário em março?",

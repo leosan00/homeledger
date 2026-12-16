@@ -49,12 +49,13 @@ Fields:
 - person: the listed person named in the question. null when no person is named. "${UNKNOWN}" when the named person is not listed.
 
 A word that clearly belongs to a listed category is that category.
-Dates are handled elsewhere: ignore them.
+Dates are handled elsewhere: ignore them. Any period is fine: a month, several months or a year.
 "unsupported": income or salary, a specific shop or brand, and anything that is not about expenses.
 
 Examples, for other lists with the categories "Pets" and "Viagem" and the person "Bia":
 "quanto foi a ração do cachorro?" -> {"action":"total","subject":"ração do cachorro","category":"Pets","person":null}
 "quanto gastei?" -> {"action":"total","subject":null,"category":null,"person":null}
+"quanto gastei em 2030?" -> {"action":"total","subject":null,"category":null,"person":null}
 "quanto a Bia pagou de hotel?" -> {"action":"total","subject":"hotel","category":"Viagem","person":"Bia"}
 "gastos com academia" -> {"action":"total","subject":"academia","category":"${UNKNOWN}","person":null}
 "quanto ganhei de salário?" -> {"action":"unsupported","subject":null,"category":null,"person":null}`;
@@ -115,6 +116,18 @@ function toTotal(
   return reply.category === UNKNOWN ? { category: UNKNOWN, person } : undefined;
 }
 
+/**
+ * A range with nothing but asking words around it is everything spent. The small model tends to
+ * refuse it, and the words alone settle it.
+ */
+function plainRange(question: string, context: InterpreterContext, dates: QuestionDates) {
+  const [person = null, second] = wordsIn(normalizeText(question), context.people);
+  if (!dates.period || second || unexplainedWords(question, context.people).length > 0) {
+    return UNSUPPORTED_QUERY;
+  }
+  return { action: "total" as const, category: null, person, ...dates };
+}
+
 function toQuery(
   content: string,
   question: string,
@@ -122,7 +135,8 @@ function toQuery(
   dates: QuestionDates,
 ): ExpenseQuery {
   const reply = parseReply(content);
-  if (!reply || reply.action === "unsupported") return UNSUPPORTED_QUERY;
+  if (!reply) return UNSUPPORTED_QUERY;
+  if (reply.action === "unsupported") return plainRange(question, context, dates);
   if (!isKnown(reply.category, context.categories) || !isKnown(reply.person, context.people)) {
     return UNSUPPORTED_QUERY;
   }

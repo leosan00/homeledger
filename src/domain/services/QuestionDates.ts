@@ -1,7 +1,7 @@
-import type { ExpenseQuery } from "../entities/ExpenseQuery";
+import type { ExpenseQuery, Period } from "../entities/ExpenseQuery";
 import { normalizeText, removeWords } from "./QuestionText";
 
-export type QuestionDates = Pick<ExpenseQuery, "month" | "year" | "relativeMonth">;
+export type QuestionDates = Pick<ExpenseQuery, "month" | "year" | "relativeMonth" | "period">;
 
 const MONTHS = [
   "janeiro",
@@ -38,12 +38,70 @@ function relativeMonths(text: string): ("current" | "previous")[] {
   return found;
 }
 
-/**
- * The single month a Portuguese question is about. All fields are null when it names none, and the
- * result is null when it asks about a period that cannot be totalled.
- */
-export function readQuestionDates(question: string, people: string[] = []): QuestionDates | null {
-  const text = removeWords(normalizeText(question), people);
+const MONTH = `(${MONTHS.join("|")})`;
+const COUNTS = "dois tres quatro cinco seis sete oito nove dez onze doze".split(" ");
+const MAX_LAST_MONTHS = 24;
+const monthNumber = (name: string) => MONTHS.indexOf(name) + 1;
+const optionalYear = (year: string | undefined) => (year ? Number(year) : null);
+
+type Phrase = { pattern: RegExp; read: (found: string[]) => Period | null };
+
+/** Ways of naming more than one month. */
+const RANGE_PHRASES: Phrase[] = [
+  {
+    pattern: new RegExp(`\\bultimos (\\d{1,2}|${COUNTS.join("|")}) meses\\b`),
+    read: ([, count]) => {
+      const months = Number(count) || COUNTS.indexOf(count) + 2;
+      return months >= 1 && months <= MAX_LAST_MONTHS && count !== "0"
+        ? { kind: "last", months }
+        : null;
+    },
+  },
+  {
+    pattern: new RegExp(
+      `\\b(?:de ${MONTH} (?:a|ate)|entre ${MONTH} e) ${MONTH}(?: de (20\\d\\d))?\\b`,
+    ),
+    read: ([, from, between, to, year]) => ({
+      kind: "between",
+      from: monthNumber(from ?? between),
+      to: monthNumber(to),
+      year: optionalYear(year),
+    }),
+  },
+  {
+    pattern: new RegExp(`\\bdesde ${MONTH}(?: de (20\\d\\d))?\\b`),
+    read: ([, month, year]) => ({
+      kind: "since",
+      month: monthNumber(month),
+      year: optionalYear(year),
+    }),
+  },
+  {
+    pattern: /\b((es[st]e|n?es[st]e|d?es[st]e) ano|ano atual)\b/,
+    read: () => ({ kind: "year", year: "current" }),
+  },
+  { pattern: /\bano passado\b/, read: () => ({ kind: "year", year: "previous" }) },
+];
+
+/** A year on its own. Beside a month, it only says which month. */
+const YEAR_ALONE: Phrase = {
+  pattern: /\b(20\d\d)\b/,
+  read: ([, year]) => ({ kind: "year", year: Number(year) }),
+};
+
+function phrasesFor(text: string): Phrase[] {
+  const dated =
+    namedMonths(text).length > 0 || relativeMonths(text).length > 0 || NUMERIC_MONTH.test(text);
+  return dated ? RANGE_PHRASES : [...RANGE_PHRASES, YEAR_ALONE];
+}
+
+/** The text without the words that name a range, so that they are not read as something else. */
+export function removeRangePhrases(text: string): string {
+  return phrasesFor(text).reduce((rest, { pattern }) => rest.replace(pattern, " "), text);
+}
+
+/** One month, all null when the text names none, or null when it cannot be totalled. */
+function readMonth(text: string): QuestionDates | null {
   if (OTHER_PERIODS.test(text) || QUALIFIERS.test(text)) return null;
 
   const numeric = NUMERIC_MONTH.exec(text);
@@ -59,4 +117,23 @@ export function readQuestionDates(question: string, people: string[] = []): Ques
     year: year ? Number(year[0]) : null,
     relativeMonth: relative[0] ?? null,
   };
+}
+
+/** A range, which must be the only thing the text says about time. */
+function readRange(text: string, { pattern, read }: Phrase): QuestionDates | null {
+  const found = pattern.exec(text);
+  const period = found && read(found);
+  const rest = readMonth(text.replace(pattern, " "));
+  const onlyDate = rest && rest.month === null && rest.relativeMonth === null;
+  return period && onlyDate ? { ...rest, period } : null;
+}
+
+/**
+ * The month or range a Portuguese question is about. All fields are empty when it names none, and
+ * the result is null when it asks about a period that cannot be totalled.
+ */
+export function readQuestionDates(question: string, people: string[] = []): QuestionDates | null {
+  const text = removeWords(normalizeText(question), people);
+  const range = phrasesFor(text).find(({ pattern }) => pattern.test(text));
+  return range ? readRange(text, range) : readMonth(text);
 }

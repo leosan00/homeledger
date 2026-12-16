@@ -118,8 +118,7 @@ describe("answerExpenseQuestionUseCase", () => {
     await expect(ask()).resolves.toMatchObject({
       kind: "total",
       total: report.months[2].expenses,
-      month: 3,
-      year: 2026,
+      months: [{ year: 2026, month: 3, total: report.months[2].expenses }],
       categoryLabel: null,
       personName: null,
     });
@@ -169,6 +168,42 @@ describe("answerExpenseQuestionUseCase", () => {
     const fakes = deps(query, { transactions: [], installments: [], rules: [] });
 
     await expect(ask(fakes)).resolves.toMatchObject({ total: 0, entries: [] });
+  });
+
+  it("adds up a range month by month, matching the dashboard", async () => {
+    const report = buildAnnualReport({
+      transactions: data.transactions,
+      installments: data.installments,
+      recurringRules: data.rules,
+      year: 2026,
+    });
+    const fakes = deps({ ...query, month: null, period: { kind: "last", months: 2 } });
+    fakes.transaction.findByMonth = jest.fn(async (_year: number, month: number) =>
+      month === 3 ? data.transactions : [],
+    ) as never;
+    fakes.creditCardPurchase.findAllInstallmentsByTransactionMonth = jest.fn(
+      async (_year: number, month: number) => (month === 3 ? data.installments : []),
+    ) as never;
+
+    const answer = await answerExpenseQuestionUseCase(
+      { question: "q", today: { year: 2026, month: 5 } },
+      fakes as never,
+    );
+
+    const [march, april] = [report.months[2].expenses, report.months[3].expenses];
+    expect(answer).toMatchObject({
+      months: [
+        { year: 2026, month: 3, total: march },
+        { year: 2026, month: 4, total: april },
+      ],
+      total: march + april,
+    });
+  });
+
+  it("cannot answer about a range wholly in the future", async () => {
+    const fakes = deps({ ...query, month: null, period: { kind: "year", year: 2027 } });
+
+    await expect(ask(fakes)).resolves.toEqual({ kind: "unsupported" });
   });
 
   it("lets an unavailable assistant through", async () => {

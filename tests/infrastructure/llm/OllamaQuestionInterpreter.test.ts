@@ -80,7 +80,7 @@ describe("OllamaQuestionInterpreter", () => {
   it("is unsupported for a period that cannot be totalled, without asking the model", async () => {
     const fetchSpy = mockContent(JSON.stringify(reply));
 
-    await expect(interpret("quanto gastei em 2026?")).resolves.toEqual(UNSUPPORTED_QUERY);
+    await expect(interpret("gasto médio em 2026?")).resolves.toEqual(UNSUPPORTED_QUERY);
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
