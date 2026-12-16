@@ -1,0 +1,242 @@
+{
+  "categories": [
+    "Mercado",
+    "Restaurante",
+    "Delivery",
+    "Transporte",
+    "Combustível",
+    "Saúde",
+    "Farmácia",
+    "Lazer",
+    "Assinaturas",
+    "Educação",
+    "Contas",
+    "Vestuário"
+  ],
+  "people": [
+    "Felipe",
+    "Ana"
+  ],
+  "cases": [
+    {
+      "question": "Quanto gastei em mercado em março?",
+      "expected": {
+        "action": "total",
+        "category": "Mercado",
+        "month": 3,
+        "year": null,
+        "relativeMonth": null,
+        "person": null
+      }
+    },
+    {
+      "question": "Qual foi meu gasto com restaurante em janeiro de 2026?",
+      "expected": {
+        "action": "total",
+        "category": "Restaurante",
+        "month": 1,
+        "year": 2026,
+        "relativeMonth": null,
+        "person": null
+      }
+    },
+    {
+      "question": "Quanto gastei este mês?",
+      "expected": {
+        "action": "total",
+        "category": null,
+        "month": null,
+        "year": null,
+        "relativeMonth": "current",
+        "person": null
+      }
+    },
+    {
+      "question": "Quanto foi com transporte no mês passado?",
+      "expected": {
+        "action": "total",
+        "category": "Transporte",
+        "month": null,
+        "year": null,
+        "relativeMonth": "previous",
+        "person": null
+      }
+    },
+    {
+      "question": "Total de saúde em agosto",
+      "expected": {
+        "action": "total",
+        "category": "Saúde",
+        "month": 8,
+        "year": null,
+        "relativeMonth": null,
+        "person": null
+      }
+    },
+    {
+      "question": "Quanto a Ana gastou em lazer em outubro?",
+      "expected": {
+        "action": "total",
+        "category": "Lazer",
+        "month": 10,
+        "year": null,
+        "relativeMonth": null,
+        "person": "Ana"
+      }
+    },
+    {
+      "question": "Quanto o Felipe gastou mês passado?",
+      "expected": {
+        "action": "total",
+        "category": null,
+        "month": null,
+        "year": null,
+        "relativeMonth": "previous",
+        "person": "Felipe"
+      }
+    },
+    {
+      "question": "quanto foi de gasolina em setembro",
+      "expected": {
+        "action": "total",
+        "category": "Combustível",
+        "month": 9,
+        "year": null,
+        "relativeMonth": null,
+        "person": null
+      }
+    },
+    {
+      "question": "Gastos com remédio em novembro",
+      "expected": {
+        "action": "total",
+        "category": "Farmácia",
+        "month": 11,
+        "year": null,
+        "relativeMonth": null,
+        "person": null
+      }
+    },
+    {
+      "question": "Quanto paguei de assinaturas em fevereiro de 2026?",
+      "expected": {
+        "action": "total",
+        "category": "Assinaturas",
+        "month": 2,
+        "year": 2026,
+        "relativeMonth": null,
+        "person": null
+      }
+    },
+    {
+      "question": "Quanto gastei com roupas em dezembro?",
+      "expected": {
+        "action": "total",
+        "category": "Vestuário",
+        "month": 12,
+        "year": null,
+        "relativeMonth": null,
+        "person": null
+      }
+    },
+    {
+      "question": "Me diz o total de delivery este mês",
+      "expected": {
+        "action": "total",
+        "category": "Delivery",
+        "month": null,
+        "year": null,
+        "relativeMonth": "current",
+        "person": null
+      }
+    },
+    {
+      "question": "Quanto saiu de contas em abril?",
+      "expected": {
+        "action": "total",
+        "category": "Contas",
+        "month": 4,
+        "year": null,
+        "relativeMonth": null,
+        "person": null
+      }
+    },
+    {
+      "question": "Quanto gastei com pets em maio?",
+      "expected": {
+        "action": "total",
+        "category": "unknown",
+        "month": 5,
+        "year": null,
+        "relativeMonth": null,
+        "person": null
+      }
+    },
+    {
+      "question": "Quanto o João gastou em junho?",
+      "expected": {
+        "action": "total",
+        "category": null,
+        "month": 6,
+        "year": null,
+        "relativeMonth": null,
+        "person": "unknown"
+      }
+    },
+    {
+      "question": "Quanto gastei em 2026?",
+      "expected": {
+        "action": "unsupported",
+        "category": null,
+        "month": null,
+        "year": null,
+        "relativeMonth": null,
+        "person": null
+      }
+    },
+    {
+      "question": "Quanto recebi de salário em março?",
+      "expected": {
+        "action": "unsupported",
+        "category": null,
+        "month": null,
+        "year": null,
+        "relativeMonth": null,
+        "person": null
+      }
+    },
+    {
+      "question": "Quanto gastei com Uber em julho?",
+      "expected": {
+        "action": "unsupported",
+        "category": null,
+        "month": null,
+        "year": null,
+        "relativeMonth": null,
+        "person": null
+      }
+    },
+    {
+      "question": "Compare março com abril",
+      "expected": {
+        "action": "unsupported",
+        "category": null,
+        "month": null,
+        "year": null,
+        "relativeMonth": null,
+        "person": null
+      }
+    },
+    {
+      "question": "Qual a previsão do tempo amanhã?",
+      "expected": {
+        "action": "unsupported",
+        "category": null,
+        "month": null,
+        "year": null,
+        "relativeMonth": null,
+        "person": null
+      }
+    }
+  ]
+}
