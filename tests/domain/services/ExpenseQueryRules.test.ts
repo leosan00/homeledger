@@ -55,7 +55,7 @@ describe("categoryLabels", () => {
       category("s2", "Seguro", "carro"),
     ]);
 
-    expect([...labels]).toEqual([
+    expect(Array.from(labels)).toEqual([
       ["Casa", "casa"],
       ["Carro", "carro"],
       ["Casa > Seguro", "s1"],
@@ -73,7 +73,7 @@ describe("categoryWithDescendants", () => {
       category("x", "X"),
     ]);
 
-    expect([...ids].sort()).toEqual(["a", "b", "c"]);
+    expect(Array.from(ids).sort()).toEqual(["a", "b", "c"]);
   });
 });
 

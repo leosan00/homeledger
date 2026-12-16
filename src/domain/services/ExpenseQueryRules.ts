@@ -26,14 +26,12 @@ export function categoryLabels(categories: CategoryNode[]): Map<string, string> 
 }
 
 export function categoryWithDescendants(id: string, categories: CategoryNode[]): Set<string> {
-  const ids = new Set([id]);
-  // A Set iterates over the items added while it is being walked, so this covers every level.
+  const ids = [id];
+  // The array grows while it is walked, so this covers every level.
   for (const current of ids) {
-    for (const c of categories) {
-      if (c.parentId === current) ids.add(c.id);
-    }
+    ids.push(...categories.filter((c) => c.parentId === current).map((c) => c.id));
   }
-  return ids;
+  return new Set(ids);
 }
 
 export function resolveMonth(
