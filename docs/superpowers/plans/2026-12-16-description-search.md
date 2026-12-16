@@ -105,6 +105,9 @@ function searchExpensesUseCase(input: { query: string; today: { year: number; mo
 
 - [ ] **Step 1: Failing tests.** A choice "Total por categoria" (default) or "Buscar pela descrição" decides the endpoint; `matchesAll` rows start ticked and others do not; unticking changes the total; recurring rows are under "Recorrentes (fora da soma)" with "por mês"; no rows shows "Nenhuma despesa encontrada."; no words shows "Escreva o que você comprou."; the header names the person and month applied; privacy mode hides values; Review Focus 5.
 - [ ] **Step 2:** `npx jest components/chat` fails.
-- [ ] **Step 3: Implement.** Use `Checkbox` from `components/ui` if present, else a native checkbox with a label. Key `SearchResults` per answer so ticks reset.
-- [ ] **Step 4:** All checks: `npx jest`, `npx tsc --noEmit`, `npx biome check src tests`, `npm run test:quality`, `npm run build`, `npx prisma validate`.
+- [ ] **Step 3: Implement.** Read `PRODUCT.md` and `DESIGN.md` first. Use `Checkbox` from `components/ui` if present, else a native checkbox with a label. Key `SearchResults` per answer so ticks reset.
+- [ ] **Step 4:** `npm run agent:check`, the gate in `AGENTS.md`. Its quality ratchet cannot run on Windows:
+  if it still fails there, run `npx jest`, `npx tsc --noEmit`, `npx biome check src tests`,
+  `npm run test:quality`, `npm run build`, `npx prisma validate` and `npm run pr:review`, and report the
+  gate as not passed. CI on Linux is the authoritative run.
 - [ ] **Step 5:** Run the app, try one search, then commit `feat(chat): add search by description to the assistant`.
