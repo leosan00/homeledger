@@ -82,3 +82,17 @@ The "Assistente" page answers questions, in Portuguese, about how much was spent
 - Year totals, ranges, comparisons, incomes and searches by shop or description are not answered.
 - A local model (Ollama) only interprets the question. It never calculates and never writes data.
 - Each question is independent and nothing about it is stored.
+
+### Search by description
+
+A second choice on the same page finds expenses by the words of their description, without a model.
+
+- It covers expense transactions, card purchases, card refunds and recurring expenses, of all
+  months and people. A month, year or person written in the search narrows it. A month without a
+  year is its latest occurrence that is not in the future. The person selected in the top bar is
+  not used.
+- Accents, capitals, plurals and filler words are ignored. Rows with every word are ticked; rows
+  with only some are listed unticked. The total adds the ticked rows.
+- A card purchase counts once at its full value, not by installment, so it differs from the
+  dashboard. When a person is named, it shows that person's share.
+- A refund is negative. A recurring expense is listed apart and left out of the total.

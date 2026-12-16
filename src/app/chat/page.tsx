@@ -7,7 +7,7 @@ export default function ChatPage() {
       <PageHeader
         eyebrow="Assistente"
         title="Pergunte sobre seus gastos"
-        description="Um mês por pergunta, por categoria ou pessoa"
+        description="Totais de um mês, ou busca pela descrição"
       />
       <ChatPanel />
     </div>
