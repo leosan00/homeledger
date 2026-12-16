@@ -1,10 +1,14 @@
 import {
+  AssistantUnavailableError,
   DuplicateCategoryError,
   NotFoundError,
   PendingTransactionResolvedError,
 } from "../../../domain/errors";
 
 export function errorResponse(error: unknown): Response {
+  if (error instanceof AssistantUnavailableError) {
+    return Response.json({ error: error.message }, { status: 503 });
+  }
   if (error instanceof NotFoundError) {
     return Response.json({ error: error.message }, { status: 404 });
   }
