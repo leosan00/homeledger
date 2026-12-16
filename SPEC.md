@@ -76,6 +76,9 @@ The "Assistente" page answers questions, in Portuguese, about how much was spent
   occurrence that is not in the future.
 - A person named in the question overrides the one selected in the top bar.
 - A category or person that does not exist is reported, never replaced by a total of everything.
+- A total is given only when every word of the question is accounted for. Otherwise the question is
+  refused: a leftover word may narrow or change what was asked.
+- A category name shared by two categories is refused until it is decided whether to add them up.
 - Year totals, ranges, comparisons, incomes and searches by shop or description are not answered.
 - A local model (Ollama) only interprets the question. It never calculates and never writes data.
 - Each question is independent and nothing about it is stored.

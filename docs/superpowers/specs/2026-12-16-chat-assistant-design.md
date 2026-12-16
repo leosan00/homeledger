@@ -107,7 +107,10 @@ invent one. Identical category names under different parents are offered as `Par
 that named a month, and people nobody mentioned. The model now returns only `action`, `category` and
 `person`. `month`, `year` and `relativeMonth` are read from the question by code, a listed person
 counts only when the question names them, and periods other than one month are refused by code. Ten
-extra questions, never used to adjust the prompt, are reported apart from the 20.
+extra questions are reported apart from the 20; later prompt changes were informed by both sets.
+
+A category the question names is chosen by code. After review, code also gives a total only when it
+accounts for every word of the question, and refuses a name shared by two categories.
 
 ### Rules
 

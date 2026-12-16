@@ -5,7 +5,8 @@ import type {
   InterpreterContext,
   IQuestionInterpreter,
 } from "../../domain/repositories/IQuestionInterpreter";
-import { findMentionedCategory } from "../../domain/services/CategoryMention";
+import { findMentionedCategory, writtenName } from "../../domain/services/CategoryMention";
+import { unexplainedWords } from "../../domain/services/QuestionCoverage";
 import { type QuestionDates, readQuestionDates } from "../../domain/services/QuestionDates";
 import { checkSubject } from "../../domain/services/QuestionSubject";
 import { normalizeText, wordsIn } from "../../domain/services/QuestionText";
@@ -71,36 +72,47 @@ function parseReply(content: string) {
   }
 }
 
+type Reading = { category: string | null; words: string };
+type Reply = { subject: string | null; category: string | null; person: string | null };
+
 /**
- * Small models add people nobody mentioned, so a listed person counts only when the question names
- * them. Returns undefined when it names more than one.
+ * The category, with the words of the question it accounts for. A category written in the question
+ * wins over the model's choice. Returns undefined when the question points at several.
  */
-function namedPerson(
+function readCategory(
   question: string,
-  people: string[],
-  fromModel: string | null,
-): string | null | undefined {
-  const named = wordsIn(normalizeText(question), people);
-  if (named.length > 1) return undefined;
-  return named[0] ?? (fromModel === UNKNOWN ? UNKNOWN : null);
+  context: InterpreterContext,
+  reply: Reply,
+): Reading | undefined {
+  const mention = findMentionedCategory(question, context.categories, context.people);
+  if (mention.kind === "several") return undefined;
+  if (mention.kind === "one") {
+    return { category: mention.label, words: writtenName(mention.label) };
+  }
+
+  const subject = reply.subject ?? "";
+  return checkSubject(question, subject, context.people) === "named"
+    ? { category: reply.category ?? UNKNOWN, words: subject }
+    : { category: null, words: "" };
 }
 
 /**
- * A category written in the question wins. Otherwise the model's choice stands, as long as the
- * question says what it is about. Returns undefined when no single answer can be trusted.
+ * Totals only when every word of the question is accounted for. A leftover word may be a person or
+ * a category that does not exist, which is reported when the model saw it too.
  */
-function chooseCategory(
+function toTotal(
   question: string,
   context: InterpreterContext,
-  reply: { subject: string | null; category: string | null },
-): string | null | undefined {
-  const mention = findMentionedCategory(question, context.categories, context.people);
-  if (mention.kind === "several") return undefined;
-  if (mention.kind === "one") return mention.label;
+  reply: Reply,
+  { category, words }: Reading,
+) {
+  const [person = null, second] = wordsIn(normalizeText(question), context.people);
+  if (second) return undefined;
 
-  const subject = checkSubject(question, reply.subject, context.people);
-  if (subject === "invented" || !isKnown(reply.category, context.categories)) return undefined;
-  return subject === "none" ? null : reply.category;
+  const leftover = unexplainedWords(question, [...context.people, words]);
+  if (leftover.length === 0) return { category, person };
+  if (reply.person === UNKNOWN && !person) return { category, person: UNKNOWN };
+  return reply.category === UNKNOWN ? { category: UNKNOWN, person } : undefined;
 }
 
 function toQuery(
@@ -111,14 +123,13 @@ function toQuery(
 ): ExpenseQuery {
   const reply = parseReply(content);
   if (!reply || reply.action === "unsupported") return UNSUPPORTED_QUERY;
+  if (!isKnown(reply.category, context.categories) || !isKnown(reply.person, context.people)) {
+    return UNSUPPORTED_QUERY;
+  }
 
-  const category = chooseCategory(question, context, reply);
-  const person = isKnown(reply.person, context.people)
-    ? namedPerson(question, context.people, reply.person)
-    : undefined;
-  if (category === undefined || person === undefined) return UNSUPPORTED_QUERY;
-
-  return { action: "total", category, person, ...dates };
+  const reading = readCategory(question, context, reply);
+  const total = reading && toTotal(question, context, reply, reading);
+  return total ? { action: "total", ...total, ...dates } : UNSUPPORTED_QUERY;
 }
 
 export class OllamaQuestionInterpreter implements IQuestionInterpreter {

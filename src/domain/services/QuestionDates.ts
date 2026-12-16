@@ -22,6 +22,9 @@ const PREVIOUS = /\b(mes passado|ultimo mes|mes anterior)\b/;
 /** Periods other than one month, and days. */
 const OTHER_PERIODS =
   /\b(ano (passado|atual)|(es[st]e|n?es[st]e) ano|anos|meses|semanas?|quinzena|bimestre|trimestre|semestre|hoje|ontem|anteontem|dia \d+|(mes que vem|proximo mes))\b|\b\d{1,2}\/\d{1,2}\b(?!\/)/;
+/** Ranges, comparisons, exclusions, averages, amounts and days: none is a plain month total. */
+const QUALIFIERS =
+  /\b(desde|ate|a partir|antes|depois|medi[ao]|comparad[ao]|versus|mais que|menos|sem|exceto|fora|tirando|acima|abaixo|retrasad[ao]|passou|dias|sabado|domingo|segunda|terca|quarta|quinta|sexta|inicio|fim|natal)\b|\d{1,2}\/\d{1,2}\/\d{2,4}/;
 const NUMERIC_MONTH = /\b(0?[1-9]|1[0-2])\/(20\d{2})\b/;
 
 function namedMonths(text: string): number[] {
@@ -41,7 +44,7 @@ function relativeMonths(text: string): ("current" | "previous")[] {
  */
 export function readQuestionDates(question: string, people: string[] = []): QuestionDates | null {
   const text = removeWords(normalizeText(question), people);
-  if (OTHER_PERIODS.test(text)) return null;
+  if (OTHER_PERIODS.test(text) || QUALIFIERS.test(text)) return null;
 
   const numeric = NUMERIC_MONTH.exec(text);
   const months = numeric ? [...namedMonths(text), Number(numeric[1])] : namedMonths(text);

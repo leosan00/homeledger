@@ -85,7 +85,7 @@ describe("OllamaQuestionInterpreter", () => {
   });
 
   it.each([
-    ["drops a listed person the question does not name", "quanto em comida?", "Ana", null],
+    ["drops a listed person the question does not name", "quanto gastei?", "Ana", null],
     ["uses the listed person the question names", "quanto a ana gastou?", null, "Ana"],
     ["keeps unknown for a name that is not listed", "quanto o João gastou?", "unknown", "unknown"],
   ])("%s", async (_name, question, fromModel, person) => {
@@ -124,7 +124,7 @@ describe("OllamaQuestionInterpreter", () => {
   it("is unsupported when the subject is not in the question", async () => {
     mockContent(JSON.stringify({ ...reply, subject: "padaria" }));
 
-    await expect(interpret("qual o total gasto?")).resolves.toEqual(UNSUPPORTED_QUERY);
+    await expect(interpret("quanto em comida?")).resolves.toEqual(UNSUPPORTED_QUERY);
   });
 
   it("takes a category the question names over the model's choice", async () => {

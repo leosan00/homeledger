@@ -29,13 +29,20 @@ describe("findMentionedCategory", () => {
   it.each([
     ["no category name is written", "quanto foi de gasolina?"],
     ["a name is only part of a word", "quanto no supermercado?"],
-    ["two categories share the written name", "quanto em outros?"],
   ])("leaves it to the model when %s", (_name, question) => {
     expect(find(question)).toEqual({ kind: "none" });
   });
 
   it("reports when the question names different categories", () => {
     expect(find("mercado e restaurante")).toEqual({ kind: "several" });
+  });
+
+  it("does not guess between categories that share the written name", () => {
+    expect(find("quanto em outros?")).toEqual({ kind: "several" });
+  });
+
+  it("does not take part of a hyphenated word as a category", () => {
+    expect(findMentionedCategory("na sexta-feira", ["Feira"])).toEqual({ kind: "none" });
   });
 
   it("does not take a person's name for a category", () => {
