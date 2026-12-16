@@ -121,18 +121,21 @@ function periodsNamed(text: string, today: Month): Found {
   };
 }
 
+function isUnclear(text: string, { months, years }: Found): boolean {
+  if (SPANS.test(text) || months.length > 1 || years.length > 1) return true;
+  return months.length + years.length > 0 && RANGES.test(text);
+}
+
 /**
  * One month or one year. A range or several periods are unclear: searching only part of one would
  * total less than was asked. A month without a year is its latest occurrence not in the future.
  */
 function readPeriod(text: string, today: Month): Period {
-  const { months, years } = periodsNamed(text, today);
-  const dated = months.length + years.length > 0;
-  if (SPANS.test(text) || (dated && RANGES.test(text))) return UNCLEAR;
-  if (months.length > 1 || years.length > 1) return UNCLEAR;
+  const found = periodsNamed(text, today);
+  if (isUnclear(text, found)) return UNCLEAR;
 
-  const [month] = months;
-  const year = years[0] ?? null;
+  const [month] = found.months;
+  const year = found.years[0] ?? null;
   if (month === undefined) return { ...NO_PERIOD, year };
   if (typeof month !== "number") return { ...month, unclearPeriod: false };
 
@@ -172,32 +175,48 @@ function inPeriod(record: SearchRecord, { month, year }: Search): boolean {
   return start <= last && (!record.endDate || monthIndex(record.endDate) >= first);
 }
 
+type Payers = { shares: SearchRecord["shares"]; value: number; aboutThem: boolean };
+
+const sumShares = (shares: SearchRecord["shares"]) =>
+  shares.reduce((sum, s) => sum + Math.round(s.amount * 100), 0) / 100;
+
+/**
+ * Whose money the row shows. "presente da Ana" may be a present for Ana that someone else paid:
+ * it is listed with its full value, without being added.
+ */
+function payers(
+  record: SearchRecord,
+  found: Set<string>,
+  person: string | null,
+  personId: string | null,
+): Payers | null {
+  const everyone = () => record.totalAmount ?? sumShares(record.shares);
+  if (!personId) return { shares: record.shares, value: everyone(), aboutThem: false };
+
+  const own = record.shares.filter((s) => s.personId === personId);
+  if (own.length > 0) return { shares: own, value: sumShares(own), aboutThem: false };
+
+  const mentioned = person !== null && tokens(person).every((t) => found.has(t));
+  return mentioned ? { shares: record.shares, value: everyone(), aboutThem: true } : null;
+}
+
 function toRow(record: SearchRecord, search: Search, personId: string | null): SearchRow | null {
   const found = new Set(tokens(record.description));
   const matched = search.words.filter((word) => found.has(word)).length;
   if (matched === 0 || !inPeriod(record, search)) return null;
 
-  const own = record.shares.filter((s) => !personId || s.personId === personId);
-  // "presente da Ana" may be a present for Ana that someone else paid: list it, without adding it.
-  const aboutThem =
-    own.length === 0 &&
-    search.person !== null &&
-    tokens(search.person ?? "").every((t) => found.has(t));
-  const shares = aboutThem ? record.shares : own;
-  if (shares.length === 0) return null;
-
-  const shared = shares.reduce((sum, s) => sum + Math.round(s.amount * 100), 0) / 100;
-  const value = personId && !aboutThem ? shared : (record.totalAmount ?? shared);
+  const paid = payers(record, found, search.person, personId);
+  if (!paid) return null;
 
   return {
     description: record.description,
     date: record.date,
     endDate: record.endDate ?? null,
     categoryId: record.categoryId,
-    personIds: shares.map((s) => s.personId),
-    amount: record.kind === "refund" ? -value : value,
+    personIds: paid.shares.map((s) => s.personId),
+    amount: record.kind === "refund" ? -paid.value : paid.value,
     installments: record.installments ?? 1,
-    matchesAll: !aboutThem && matched === search.words.length,
+    matchesAll: !paid.aboutThem && matched === search.words.length,
   };
 }
 
