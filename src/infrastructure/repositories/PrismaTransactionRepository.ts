@@ -1,4 +1,5 @@
 import type { PrismaClient, Transaction as PrismaTransactionRow } from "@prisma/client";
+import type { ITransactionHistory } from "../../domain/repositories/IExpenseHistory";
 import type {
   ITransactionRepository,
   TransactionRecord,
@@ -20,12 +21,17 @@ function toRecord(row: PrismaTransactionRow): TransactionRecord {
   };
 }
 
-export class PrismaTransactionRepository implements ITransactionRepository {
+export class PrismaTransactionRepository implements ITransactionRepository, ITransactionHistory {
   constructor(private readonly prisma: PrismaClient) {}
 
   async findById(id: string): Promise<TransactionRecord | null> {
     const row = await this.prisma.transaction.findUnique({ where: { id } });
     return row ? toRecord(row) : null;
+  }
+
+  async findAllExpenses(): Promise<TransactionRecord[]> {
+    const rows = await this.prisma.transaction.findMany({ where: { type: "EXPENSE" } });
+    return rows.map(toRecord);
   }
 
   async findByMonth(year: number, month: number): Promise<TransactionRecord[]> {
