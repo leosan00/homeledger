@@ -33,33 +33,58 @@ type Mode = keyof typeof MODES;
 type State =
   | { status: "idle" | "waiting" | "failed" }
   | { status: "answered"; mode: "total"; answer: ExpenseAnswer }
-  | { status: "answered"; mode: "search"; answer: SearchAnswer };
+  | { status: "answered"; mode: "search"; answer: SearchAnswer; query: string }
+  | { status: "picking" };
 
-async function fetchAnswer(mode: Mode, question: string): Promise<State> {
+async function fetchAnswer(mode: Mode, question: string, pick?: boolean): Promise<State> {
   try {
     const response = await fetch(MODES[mode].url, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ [MODES[mode].field]: question }),
+      body: JSON.stringify({ [MODES[mode].field]: question, pick }),
     });
     if (!response.ok) return { status: "failed" };
-    return { status: "answered", mode, answer: await response.json() } as State;
+    const answer = await response.json();
+    return { status: "answered", mode, answer, query: question } as State;
   } catch {
     return { status: "failed" };
   }
 }
 
-function Result({ state, mode }: { state: State; mode: Mode }) {
+type ResultProps = { state: State; mode: Mode; onPick: (query: string) => void };
+
+function Result({ state, mode, onPick }: ResultProps) {
+  if (state.status === "picking") {
+    return (
+      <p className="text-sm text-muted-foreground">
+        O assistente está lendo as linhas… pode levar alguns segundos
+      </p>
+    );
+  }
   if (state.status === "waiting") {
     return <p className="text-sm text-muted-foreground">{MODES[mode].waiting}</p>;
   }
   if (state.status === "failed") return <p>{MODES[mode].failed}</p>;
   if (state.status !== "answered") return null;
 
-  return state.mode === "total" ? (
-    <ChatAnswer answer={state.answer} />
-  ) : (
-    <SearchResults answer={state.answer} />
+  if (state.mode === "total") return <ChatAnswer answer={state.answer} />;
+
+  const { answer, query } = state;
+  const canPick = !answer.assistant && !answer.unclearPeriod && answer.words.length > 0;
+  return (
+    <div className="flex flex-col gap-3">
+      {canPick && (
+        <Button
+          type="button"
+          variant="outline"
+          className="self-start"
+          onClick={() => onPick(query)}
+        >
+          Marcar com o assistente
+        </Button>
+      )}
+      <SearchResults answer={answer} />
+    </div>
   );
 }
 
@@ -67,7 +92,7 @@ export function ChatPanel() {
   const [mode, setMode] = useState<Mode>("total");
   const [question, setQuestion] = useState("");
   const [state, setState] = useState<State>({ status: "idle" });
-  const waiting = state.status === "waiting";
+  const waiting = state.status === "waiting" || state.status === "picking";
 
   function choose(next: Mode) {
     setMode(next);
@@ -79,6 +104,11 @@ export function ChatPanel() {
     if (waiting || !question.trim()) return;
     setState({ status: "waiting" });
     setState(await fetchAnswer(mode, question));
+  }
+
+  async function pick(query: string) {
+    setState({ status: "picking" });
+    setState(await fetchAnswer("search", query, true));
   }
 
   return (
@@ -111,7 +141,7 @@ export function ChatPanel() {
         </Button>
       </form>
       <div aria-live="polite">
-        <Result state={state} mode={mode} />
+        <Result state={state} mode={mode} onPick={pick} />
       </div>
     </div>
   );

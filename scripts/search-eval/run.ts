@@ -10,6 +10,7 @@ import { createRepositories } from "../../src/app/api/_lib/repositories";
 import { todayInBrazil } from "../../src/app/api/_lib/today";
 import { searchExpensesUseCase } from "../../src/application/use-cases/SearchExpensesUseCase";
 import { prisma } from "../../src/infrastructure/database/client";
+import { OllamaDescriptionPicker } from "../../src/infrastructure/llm/OllamaDescriptionPicker";
 import { CachedEmbedder, OllamaEmbedder } from "../../src/infrastructure/llm/OllamaEmbedder";
 import { type Case, scoreSearch } from "./score";
 
@@ -32,26 +33,36 @@ async function main(): Promise<void> {
 
   await measure("words only", cases, repositories);
   await measure("words and meaning", cases, { ...repositories, embedder });
+  const picker = new OllamaDescriptionPicker(
+    process.env.OLLAMA_BASE_URL ?? "http://127.0.0.1:11434",
+    process.env.OLLAMA_PICK_MODEL ?? "qwen2.5:3b",
+  );
+  await measure("with the assistant", cases, { ...repositories, embedder, picker }, true);
 }
 
 async function measure(
   method: string,
   cases: Case[],
   deps: Parameters<typeof searchExpensesUseCase>[1],
+  pick = false,
 ): Promise<void> {
-  const total = { expected: 0, found: 0, foundUnticked: 0, missed: 0, unrelated: 0, extra: 0 };
+  let slowest = 0;
+  const total = { found: 0, foundUnticked: 0, missed: 0, unrelated: 0, extra: 0 };
   console.log(`\n== ${method}`);
 
   for (const { query, expected } of cases) {
-    const answer = await searchExpensesUseCase({ query, today: todayInBrazil(new Date()) }, deps);
+    const started = Date.now();
+    const input = { query, today: todayInBrazil(new Date()), pick };
+    const answer = await searchExpensesUseCase(input, deps);
+    slowest = Math.max(slowest, Date.now() - started);
     if (answer.relatedUnavailable) throw new Error("The embedding model is unavailable.");
+    if (answer.assistant === "unavailable") throw new Error("The chat model is unavailable.");
 
     const rows = [...answer.rows, ...answer.related, ...answer.recurring];
     const names = (ticked: boolean) =>
       rows.filter((r) => r.matchesAll === ticked).map((r) => r.description);
     const score = scoreSearch(expected, names(true), names(false));
 
-    total.expected += new Set(expected).size;
     total.found += score.found;
     total.foundUnticked += score.foundUnticked;
     total.missed += score.missed.length;
@@ -64,8 +75,9 @@ async function measure(
   }
 
   console.log(
-    `\n${method}: ${total.found} of ${total.expected} found, ${total.foundUnticked} more unticked, ` +
-      `${total.missed} missed, ${total.unrelated} unrelated ticked, ${total.extra} unrelated unticked`,
+    `\n${method}: ${total.found} right ticked, ${total.unrelated} wrong ticked, ` +
+      `${total.foundUnticked} right unticked, ${total.extra} wrong unticked, ` +
+      `${total.missed} expected texts not listed, slowest ${(slowest / 1000).toFixed(1)} s`,
   );
 }
 

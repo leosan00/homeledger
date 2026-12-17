@@ -40,6 +40,12 @@ function Line({ row, when, value }: { row: SearchResultRow; when: string; value:
   );
 }
 
+const ASSISTANT = {
+  picked: "Marcadas pelo assistente. Confira antes de usar o total.",
+  nothing: "O assistente não marcou nenhuma linha; as marcações não mudaram.",
+  unavailable: "O assistente está indisponível agora; as marcações não mudaram.",
+};
+
 function hint(rows: SearchResultRow[], related: SearchResultRow[]): string | null {
   if (rows.length === 0 && related.length > 0) {
     return "Nenhuma descrição tem essas palavras. Veja se alguma destas é o que você procura.";
@@ -49,12 +55,18 @@ function hint(rows: SearchResultRow[], related: SearchResultRow[]): string | nul
     : "Nenhuma linha tem tudo o que você buscou. Marque as que valem.";
 }
 
-type MatchesProps = { rows: SearchResultRow[]; related: SearchResultRow[]; money: Money };
+type MatchesProps = {
+  rows: SearchResultRow[];
+  related: SearchResultRow[];
+  money: Money;
+  picked: boolean;
+};
 
 /** Word matches, then rows related by meaning, all counted by the same ticks. */
-function Matches({ rows: matched, related, money }: MatchesProps) {
+function Matches({ rows: matched, related, money, picked }: MatchesProps) {
   const rows = [...matched, ...related];
-  const note = hint(matched, related);
+  // The assistant's own note replaces the advice about the words.
+  const note = picked ? null : hint(matched, related);
   const [ticked, setTicked] = useState(() => rows.map((row) => row.matchesAll));
   const cents = rows.reduce((sum, r, i) => sum + (ticked[i] ? Math.round(r.amount * 100) : 0), 0);
   const toggle = (index: number) =>
@@ -127,7 +139,15 @@ function Content({ answer }: { answer: SearchAnswer }) {
       </p>
       {empty && <p>Nenhuma despesa encontrada.</p>}
       {answer.relatedUnavailable && <p>A busca por significado está indisponível agora.</p>}
-      {listed > 0 && <Matches rows={answer.rows} related={answer.related} money={money} />}
+      {answer.assistant && <p className="text-sm">{ASSISTANT[answer.assistant]}</p>}
+      {listed > 0 && (
+        <Matches
+          rows={answer.rows}
+          related={answer.related}
+          money={money}
+          picked={answer.assistant === "picked"}
+        />
+      )}
       {answer.recurring.length > 0 && <Recurring rows={answer.recurring} money={money} />}
     </>
   );
