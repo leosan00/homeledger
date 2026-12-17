@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Assistant: in the description search, "Marcar com o assistente" lets the local model choose which
+  rows are ticked (experimental; model `qwen2.5:3b`, variable `OLLAMA_PICK_MODEL`). `POST /api/chat/search` accepts `pick`. No schema change.
 - Assistant: category totals over a range ("últimos 3 meses", "de janeiro a março", "desde
   março", "em 2026"), with a subtotal per month.
 - Assistant: search expenses by description across all months and people, with a ticked total,

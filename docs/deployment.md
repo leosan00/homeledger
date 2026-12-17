@@ -190,6 +190,7 @@ suggestions. To enable it, install Ollama on the host and pull the model:
 curl -fsSL https://ollama.com/install.sh | sh
 ollama pull llama3.2:3b
 ollama pull bge-m3
+ollama pull qwen2.5:3b   # only for "Marcar com o assistente"
 ```
 
 Add to `/srv/homeledger/shared/.env`, then restart `homeledger.service`:
@@ -198,6 +199,7 @@ Add to `/srv/homeledger/shared/.env`, then restart `homeledger.service`:
 OLLAMA_BASE_URL=http://127.0.0.1:11434
 OLLAMA_MODEL=llama3.2:3b
 OLLAMA_EMBED_MODEL=bge-m3
+OLLAMA_PICK_MODEL=qwen2.5:3b
 ```
 
 `bge-m3` (about 1.2 GB) powers the "related by meaning" suggestions of the description search. The

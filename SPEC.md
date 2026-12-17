@@ -104,6 +104,10 @@ A second choice on the same page finds expenses by the words of their descriptio
 - A card purchase counts once at its full value, not by installment, so it differs from the
   dashboard. When a person is named, it shows that person's share.
 - A refund is negative. A recurring expense is listed apart and left out of the total.
+- "Marcar com o assistente" repeats a search letting a local chat model (`qwen2.5:3b`, asked about
+  one description at a time) choose the ticked rows, among the word matches and the 20 closest descriptions (at most 40). It receives the searched
+  text, descriptions and categories, never amounts, dates or people. If it is unavailable or picks
+  nothing, the ticks stay. Code still does the sum.
 - A local embedding model also lists, unticked, the 5 descriptions closest in meaning among those
   without any searched word. It never changes a total by itself, and without it word search works
   as before. Its vectors are kept in the server's memory only.

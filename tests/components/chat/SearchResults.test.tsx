@@ -28,6 +28,7 @@ const found = {
   unclearPeriod: false,
   related: [] as ReturnType<typeof row>[],
   relatedUnavailable: false,
+  assistant: null as string | null,
   rows: [
     { ...row("Passagem cruzeiro", 4000, true), installments: 10 },
     row("Cruzeiro taxas", 600, false),
@@ -189,4 +190,47 @@ it("says when the meaning search is unavailable", async () => {
   search();
 
   await shows("A busca por significado está indisponível agora.");
+});
+
+describe("asking the assistant to tick", () => {
+  const button = () => screen.queryByRole("button", { name: "Marcar com o assistente" });
+
+  it("repeats the answered search asking for picks, not the edited text", async () => {
+    respond(found);
+    search();
+    await waitFor(() => expect(button()).not.toBeNull());
+
+    respond({ ...found, assistant: "picked" });
+    fireEvent.change(screen.getByLabelText("Sua pergunta"), { target: { value: "outra" } });
+    fireEvent.click(button() as HTMLElement);
+
+    await waitFor(() => expect(text()).toContain("Marcadas pelo assistente."));
+    expect(global.fetch).toHaveBeenCalledWith(
+      "/api/chat/search",
+      expect.objectContaining({
+        body: JSON.stringify({ query: "passagem do cruzeiro", pick: true }),
+      }),
+    );
+    expect(button()).toBeNull();
+  });
+
+  it.each([
+    ["nothing", "O assistente não marcou nenhuma linha; as marcações não mudaram."],
+    ["unavailable", "O assistente está indisponível agora; as marcações não mudaram."],
+  ])("says when the result is %s", async (assistant, message) => {
+    respond({ ...found, assistant });
+
+    search();
+
+    await waitFor(() => expect(text()).toContain(message));
+  });
+
+  it("is not offered when there is nothing to search", async () => {
+    respond({ ...found, words: [], rows: [], recurring: [] });
+
+    search("quanto?");
+
+    await waitFor(() => expect(text()).toContain("Escreva o que você comprou."));
+    expect(button()).toBeNull();
+  });
 });

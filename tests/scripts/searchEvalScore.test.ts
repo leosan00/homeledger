@@ -15,3 +15,13 @@ it("separates found, found unticked, missed and unrelated rows", () => {
     extra: ["Netflix"],
   });
 });
+
+it("counts every description that contains an expected text", () => {
+  expect(
+    scoreSearch(
+      ["jogo", "remédio"],
+      ["Jogo de tabuleiro", "Jogos de mesa"],
+      ["Remedio da gripe", "Pão"],
+    ),
+  ).toEqual({ found: 2, foundUnticked: 1, missed: [], unrelated: [], extra: ["Pão"] });
+});
