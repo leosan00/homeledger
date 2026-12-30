@@ -31,3 +31,27 @@ describe("TransactionAmount — privacy masking", () => {
     expect(screen.getByText("R$ ••••••")).toBeInTheDocument();
   });
 });
+
+describe("TransactionAmount — sign carries the meaning", () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  it("marks expenses with a minus sign", () => {
+    render(
+      <PrivacyProvider>
+        <TransactionAmount type="EXPENSE" amount={100} />
+      </PrivacyProvider>,
+    );
+    expect(screen.getByTestId("amount-sign")).toHaveTextContent("\u2212");
+  });
+
+  it("marks income with a plus sign", () => {
+    render(
+      <PrivacyProvider>
+        <TransactionAmount type="INCOME" amount={100} />
+      </PrivacyProvider>,
+    );
+    expect(screen.getByTestId("amount-sign")).toHaveTextContent("+");
+  });
+});

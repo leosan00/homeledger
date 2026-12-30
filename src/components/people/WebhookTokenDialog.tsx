@@ -3,7 +3,7 @@
 import { Copy } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Dialog } from "@/components/ui/dialog";
+import { Dialog, DialogFooter } from "@/components/ui/dialog";
 
 type Props = {
   personName: string;
@@ -36,15 +36,21 @@ export function WebhookTokenDialog({ personName, token, onClose }: Props) {
         <p className="text-sm text-muted-foreground">
           Este token não será mostrado novamente. Gerar outro invalida este.
         </p>
-        <div className="flex justify-end gap-2">
-          <Button type="button" variant="outline" onClick={copy} aria-label="Copiar token">
+        <DialogFooter>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={copy}
+            aria-label="Copiar token"
+            className="flex-1 sm:ml-auto sm:flex-none"
+          >
             <Copy className="w-4 h-4 mr-2" aria-hidden="true" />
             Copiar
           </Button>
-          <Button type="button" onClick={onClose}>
+          <Button type="button" onClick={onClose} className="flex-1 sm:flex-none">
             Fechar
           </Button>
-        </div>
+        </DialogFooter>
       </div>
     </Dialog>
   );

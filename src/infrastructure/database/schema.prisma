@@ -28,6 +28,8 @@ model Category {
   parentId              String?
   createdAt             DateTime               @default(now())
   level                 Int                    @default(0)
+  /// Optional monthly spending target for a category group (root); null means no budget.
+  monthlyBudget         Decimal?               @db.Decimal(15, 2)
   parent                Category?              @relation("CategoryHierarchy", fields: [parentId], references: [id])
   children              Category[]             @relation("CategoryHierarchy")
   creditCardPurchases   CreditCardPurchase[]
@@ -39,17 +41,28 @@ model Category {
 }
 
 model CreditCard {
-  id               String               @id @default(uuid())
-  name             String
-  closureType      ClosureType
+  id                        String               @id @default(uuid())
+  name                      String
+  /// Day the bill usually closes; suggests the bill of a new purchase.
+  closureDay                Int?
+  dueDayOfMonth             Int?
+  /// Deprecated: kept (and still written) so the previous release keeps working after a rollback.
+  /// Drop in a later migration once this release is running.
+  closureType               ClosureType          @default(VARIABLE)
+  /// Deprecated: mirrors closureDay for the previous release. Drop later.
   fixedClosureDay           Int?
+  /// Deprecated: no longer used. Drop later.
   fixedClosurePreviousMonth Boolean              @default(false)
-  dueDayOfMonth             Int
-  createdAt                 DateTime             @default(now())
+  /// Deprecated: no longer used. Drop later.
   closureNextMonth          Boolean              @default(false)
-  purchases        CreditCardPurchase[]
-  refunds          CreditCardRefund[]
-  pendingTransactions PendingTransaction[]
+  createdAt                 DateTime             @default(now())
+  color                     String               @default("#0b6544")
+  loyaltyProgramId          String?
+  pointsPerDollar           Decimal?             @db.Decimal(6, 2)
+  loyaltyProgram            LoyaltyProgram?      @relation(fields: [loyaltyProgramId], references: [id], onDelete: SetNull)
+  purchases                 CreditCardPurchase[]
+  refunds                   CreditCardRefund[]
+  pendingTransactions       PendingTransaction[]
 }
 
 model Transaction {
@@ -165,6 +178,7 @@ enum FrequencyType {
   MONTHLY
 }
 
+
 enum ClosureType {
   FIXED
   VARIABLE
@@ -252,6 +266,7 @@ model LoyaltyProgram {
   transactions  LoyaltyTransaction[]
   transfersFrom LoyaltyTransfer[]    @relation("TransferFrom")
   transfersTo   LoyaltyTransfer[]    @relation("TransferTo")
+  creditCards   CreditCard[]
 }
 
 model LoyaltyTransfer {

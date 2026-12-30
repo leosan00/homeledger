@@ -7,10 +7,8 @@ function makeRepo(overrides: Partial<ICreditCardRepository> = {}): ICreditCardRe
     save: jest.fn().mockResolvedValue({
       id: "card-1",
       name: "Nubank",
-      closureType: "FIXED",
-      fixedClosureDay: 25,
+      closureDay: 25,
       dueDayOfMonth: 10,
-      closureNextMonth: false,
       createdAt: new Date(),
     } as CreditCardRecord),
     update: jest.fn(),
@@ -28,11 +26,8 @@ describe("createCreditCardUseCase", () => {
     const result = await createCreditCardUseCase(
       {
         name: "Nubank",
-        closureType: "FIXED",
-        fixedClosureDay: 25,
-        fixedClosurePreviousMonth: false,
+        closureDay: 25,
         dueDayOfMonth: 10,
-        closureNextMonth: false,
       },
       repo,
     );
@@ -46,15 +41,34 @@ describe("createCreditCardUseCase", () => {
       createCreditCardUseCase(
         {
           name: "",
-          closureType: "FIXED",
-          fixedClosureDay: 25,
-          fixedClosurePreviousMonth: false,
+          closureDay: 25,
           dueDayOfMonth: 10,
-          closureNextMonth: false,
         },
         repo,
       ),
     ).rejects.toThrow("Name is required");
     expect(repo.save).not.toHaveBeenCalled();
+  });
+
+  it("passes the color and loyalty program to the repository", async () => {
+    const repo = makeRepo();
+    await createCreditCardUseCase(
+      {
+        name: "Nubank",
+        closureDay: 25,
+        dueDayOfMonth: 10,
+        color: "#6b2fa8",
+        loyaltyProgramId: "prog-1",
+        pointsPerDollar: 1.5,
+      },
+      repo,
+    );
+    expect(repo.save).toHaveBeenCalledWith(
+      expect.objectContaining({
+        color: "#6b2fa8",
+        loyaltyProgramId: "prog-1",
+        pointsPerDollar: 1.5,
+      }),
+    );
   });
 });

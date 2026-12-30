@@ -1,9 +1,14 @@
-export type ReviewCard = { id: string; name: string; closureType: "FIXED" | "VARIABLE" };
+import { suggestBillingMonth } from "@/domain/services/suggestBillingMonth";
+
+export type ReviewCard = { id: string; name: string; closureDay: number | null };
 
 export type PendingItem = {
   id: string;
+  personId: string;
   amount: number;
   occurredOn: string;
+  /** When the Shortcut reported it. */
+  createdAt: string;
   merchant: string;
   cardName: string;
   creditCardId: string | null;
@@ -39,27 +44,41 @@ export function initialPaymentChoice(item: PendingItem): string {
   return item.creditCardId ? cardChoice(item.creditCardId) : DEFAULT_PAYMENT_METHOD;
 }
 
-export function requiresBillingMonth(choice: string, cards: ReviewCard[]): boolean {
-  const cardId = cardIdOf(choice);
-  return cards.some((card) => card.id === cardId && card.closureType === "VARIABLE");
+/** A card purchase always needs its bill picked; other payments have none. */
+export function requiresBillingMonth(choice: string): boolean {
+  return cardIdOf(choice) !== null;
 }
 
-export function canConfirm(choice: string, billingMonth: string, cards: ReviewCard[]): boolean {
-  return !requiresBillingMonth(choice, cards) || billingMonth !== "";
+/**
+ * The bill to confirm a card purchase on: the one the user picked, else the one suggested from the
+ * card's closing day for the purchase date ("" when there is none).
+ */
+export function pendingBillingMonth(
+  choice: string,
+  picked: string,
+  item: PendingItem,
+  cards: ReviewCard[],
+): string {
+  const cardId = cardIdOf(choice);
+  if (cardId === null) return "";
+  if (picked) return picked;
+  const card = cards.find((c) => c.id === cardId);
+  return suggestBillingMonth(item.occurredOn.slice(0, 10), card?.closureDay ?? null);
+}
+
+export function canConfirm(choice: string, billingMonth: string): boolean {
+  return !requiresBillingMonth(choice) || billingMonth !== "";
 }
 
 export function buildConfirmBody(input: {
   choice: string;
   categoryId: string;
   billingMonth: string;
-  cards: ReviewCard[];
 }): ConfirmBody {
   const categoryId = input.categoryId || null;
   const cardId = cardIdOf(input.choice);
   if (cardId === null) {
     return { categoryId, creditCardId: null, paymentMethod: input.choice };
   }
-  const body: ConfirmBody = { categoryId, creditCardId: cardId };
-  if (requiresBillingMonth(input.choice, input.cards)) body.billingMonth = input.billingMonth;
-  return body;
+  return { categoryId, creditCardId: cardId, billingMonth: input.billingMonth };
 }

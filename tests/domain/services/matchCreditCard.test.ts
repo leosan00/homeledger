@@ -4,11 +4,11 @@ import { matchCreditCard } from "../../../src/domain/services/matchCreditCard";
 const card = (id: string, name: string): CreditCardRecord => ({
   id,
   name,
-  closureType: "FIXED",
-  fixedClosureDay: 10,
-  fixedClosurePreviousMonth: false,
+  closureDay: 10,
   dueDayOfMonth: 20,
-  closureNextMonth: false,
+  color: "#0b6544",
+  loyaltyProgramId: null,
+  pointsPerDollar: null,
   createdAt: new Date("2026-01-01"),
 });
 

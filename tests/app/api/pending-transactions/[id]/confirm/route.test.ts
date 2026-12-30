@@ -117,15 +117,13 @@ describe("POST /api/pending-transactions/[id]/confirm", () => {
   });
 
   it("answers 400 with the reason when the entry is invalid", async () => {
-    mockConfirm.mockRejectedValue(
-      new Error("Billing month is required for variable-closure cards"),
-    );
+    mockConfirm.mockRejectedValue(new Error("Billing month is required"));
 
     const res = await POST(request({ categoryId: null, creditCardId: "card-1" }), params);
 
     expect(res.status).toBe(400);
     await expect(res.json()).resolves.toEqual({
-      error: "Billing month is required for variable-closure cards",
+      error: "Billing month is required",
     });
   });
 });

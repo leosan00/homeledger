@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { SheetFooter } from "@/components/ui/sheet";
 
 const TYPES = [
   { value: "AIRLINE", label: "Aérea" },
@@ -209,13 +210,15 @@ export function LoyaltyProgramForm({ program, onSuccess }: Props) {
 
       {error && <p className="text-sm text-destructive">{error}</p>}
 
-      <button
-        type="submit"
-        disabled={loading}
-        className="px-4 py-2 text-sm font-medium rounded-md bg-primary text-primary-foreground hover:bg-primary/90 transition-colors disabled:opacity-50"
-      >
-        {loading ? "Salvando..." : "Salvar"}
-      </button>
+      <SheetFooter>
+        <button
+          type="submit"
+          disabled={loading}
+          className="inline-flex h-9 w-full items-center justify-center rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-50 sm:ml-auto sm:w-auto"
+        >
+          {loading ? "Salvando..." : "Salvar"}
+        </button>
+      </SheetFooter>
     </form>
   );
 }

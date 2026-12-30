@@ -7,19 +7,15 @@ import type { ICreditCardRepository } from "../../../src/domain/repositories/ICr
 const card1 = {
   id: "card-1",
   name: "Nubank",
-  closureType: "FIXED" as const,
-  fixedClosureDay: 25,
+  closureDay: 25,
   dueDayOfMonth: 10,
-  closureNextMonth: false,
   createdAt: new Date(),
 };
 const card2 = {
   id: "card-2",
   name: "Itaú",
-  closureType: "FIXED" as const,
-  fixedClosureDay: 20,
+  closureDay: 20,
   dueDayOfMonth: 5,
-  closureNextMonth: false,
   createdAt: new Date(),
 };
 

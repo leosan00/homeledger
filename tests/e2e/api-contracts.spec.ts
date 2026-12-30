@@ -23,38 +23,39 @@ test.describe("API input contracts", () => {
     await expect(response.json()).resolves.toEqual({ error: "name is required" });
   });
 
-  test("credit cards requires closure type", async ({ request }) => {
+  test("credit cards need only a name: closing and due days are optional", async ({ request }) => {
     const response = await request.post("/api/credit-cards", {
-      data: { name: "Contract test card", dueDayOfMonth: 20 },
+      data: { name: `Contract test card ${Date.now()}` },
     });
 
-    expect(response.status()).toBe(400);
-    await expect(response.json()).resolves.toEqual({ error: "closureType is required" });
+    expect(response.status()).toBe(201);
+    const card = (await response.json()) as {
+      id: string;
+      closureDay: number | null;
+      dueDayOfMonth: number | null;
+    };
+    try {
+      expect(card).toMatchObject({ closureDay: null, dueDayOfMonth: null });
+    } finally {
+      await request.delete(`/api/credit-cards/${card.id}`);
+    }
   });
 
-  test("credit cards requires a due day", async ({ request }) => {
-    const response = await request.post("/api/credit-cards", {
-      data: { name: "Contract test card", closureType: "FIXED", fixedClosureDay: 10 },
-    });
-
-    expect(response.status()).toBe(400);
-    await expect(response.json()).resolves.toEqual({ error: "dueDayOfMonth is required" });
-  });
-
-  test("variable-closure cards bill purchases on the month the user picks", async ({ request }) => {
+  test("card purchases bill on the month the user picks, which is required", async ({
+    request,
+  }) => {
     const { people } = (await (await request.get("/api/people")).json()) as {
       people: { id: string }[];
     };
     const cardResponse = await request.post("/api/credit-cards", {
       data: {
-        name: `Variable contract card ${Date.now()}`,
-        closureType: "VARIABLE",
+        name: `Bill contract card ${Date.now()}`,
         dueDayOfMonth: 5,
       },
     });
     expect(cardResponse.status()).toBe(201);
     const card = (await cardResponse.json()) as { id: string };
-    const description = `Variable bill contract ${Date.now()}`;
+    const description = `Bill contract ${Date.now()}`;
     const purchase = {
       personId: people[0].id,
       creditCardId: card.id,
@@ -69,7 +70,7 @@ test.describe("API input contracts", () => {
       const missingBill = await request.post("/api/installments", { data: purchase });
       expect(missingBill.status()).toBe(400);
       await expect(missingBill.json()).resolves.toEqual({
-        error: "Billing month is required for variable-closure cards",
+        error: "Billing month is required",
       });
 
       const created = await request.post("/api/installments", {

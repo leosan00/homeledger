@@ -1,14 +1,14 @@
 import { expect, test } from "@playwright/test";
 
 /**
- * Determinism strategy: this test owns a person + FIXED-closure credit card created just for
+ * Determinism strategy: this test owns a person + credit card created just for
  * itself (not the global E2E fixture), so its totals can never be polluted by other data in the
  * shared dev database. A 3-installment purchase with an evenly divisible amount (300 -> 3x100)
  * sidesteps the cents-rounding-remainder edge case, which is already covered at the unit level in
  * tests/domain/services/InstallmentPurchase.test.ts — this test's job is lifecycle wiring
  * (API -> persistence -> use case -> displayed total), not that boundary.
  *
- * Rather than re-deriving the closure-day billing-month arithmetic by hand, the test searches
+ * The purchase bills on its own month; rather than hard-coding where each installment lands, the test searches
  * forward across months (same technique as installments.spec.ts) using the monthly-view API
  * itself, scoped by personId with filterBy=transactionMonth -- the same filter the dashboard UI
  * uses -- so the API-layer and UI-layer assertions are guaranteed to agree on which month each
@@ -37,7 +37,7 @@ test("monthly ledger lifecycle: create installment purchase, persist, and displa
   const person = (await personResponse.json()) as CreatedRecord;
 
   const cardResponse = await request.post("/api/credit-cards", {
-    data: { name: cardName, closureType: "FIXED", fixedClosureDay: 10, dueDayOfMonth: 20 },
+    data: { name: cardName, closureDay: 10, dueDayOfMonth: 20 },
   });
   expect(cardResponse.ok()).toBe(true);
   const card = (await cardResponse.json()) as CreatedRecord;
@@ -55,6 +55,7 @@ test("monthly ledger lifecycle: create installment purchase, persist, and displa
         totalAmount: 300,
         numberOfInstallments: 3,
         purchaseDate: purchaseDate.toISOString(),
+        billingMonth: purchaseDate.toISOString().slice(0, 7),
         description: `Lifecycle purchase ${suffix}`,
       },
     });

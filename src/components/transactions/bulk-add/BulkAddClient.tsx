@@ -1,14 +1,14 @@
 "use client";
 
-import type { BulkCreditCard } from "../../credit-cards/bulk-add/useCardSections";
-import { useCardSections } from "../../credit-cards/bulk-add/useCardSections";
 import type { Category, Person } from "../types";
-import { BulkFooter, combineTotals } from "./BulkFooter";
-import { CardsSection } from "./CardsSection";
-import { NormalSection } from "./NormalSection";
-import { summarizeCards, summarizeNormal } from "./summary";
+import { BulkDefaults } from "./BulkDefaults";
+import { BulkFooter } from "./BulkFooter";
+import { BulkTable } from "./BulkTable";
+import { summarize } from "./summary";
+import { useBulkRows } from "./useBulkRows";
 import { useBulkSubmit } from "./useBulkSubmit";
-import { useNormalRows } from "./useNormalRows";
+
+export type BulkCreditCard = { id: string; name: string; closureDay: number | null };
 
 type Props = {
   people: Person[];
@@ -17,37 +17,30 @@ type Props = {
   defaultPersonId?: string;
 };
 
-/** One page for everything entered in a sitting: normal entries and multi-card purchases. */
+/** Everything entered in a sitting, one row each: expenses, incomes and card purchases. */
 export function BulkAddClient({ people, categories, creditCards, defaultPersonId = "" }: Props) {
   const today = new Date().toISOString().split("T")[0];
-  const normal = useNormalRows(defaultPersonId, today);
-  const cards = useCardSections(creditCards, defaultPersonId, today);
-  const { submitting, progress, submitAll } = useBulkSubmit(normal, cards, creditCards);
-
-  const normalTotals = summarizeNormal(normal.rows);
-  const cardTotals = summarizeCards(cards.sections);
-  const { count, spendingCents } = combineTotals(normalTotals, cardTotals);
+  const bulk = useBulkRows({ personId: defaultPersonId, date: today, payment: "PIX" });
+  const { submitting, progress, submitAll } = useBulkSubmit(bulk, creditCards);
 
   return (
-    <div className="flex flex-col gap-10">
-      <NormalSection
-        normal={normal}
+    <div className="flex flex-col gap-5">
+      <BulkDefaults
+        defaults={bulk.defaults}
+        onChange={bulk.setDefaults}
         people={people}
-        categories={categories}
-        totals={normalTotals}
+        cards={creditCards}
         disabled={submitting}
       />
-      <CardsSection
-        cards={cards}
-        creditCards={creditCards}
+      <BulkTable
+        bulk={bulk}
         people={people}
         categories={categories}
-        totals={cardTotals}
+        cards={creditCards}
         disabled={submitting}
       />
       <BulkFooter
-        count={count}
-        spendingCents={spendingCents}
+        totals={summarize(bulk.rows)}
         progress={progress}
         submitting={submitting}
         onSubmit={submitAll}

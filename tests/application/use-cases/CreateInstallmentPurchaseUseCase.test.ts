@@ -14,16 +14,17 @@ const BASE_INPUT = {
   description: "",
   categoryId: null,
   creditCardId: "card-1",
+  billingMonth: { year: 2026, month: 5 },
 };
 
-const VARIABLE_CARD: CreditCardRecord = {
+const CARD_WITHOUT_DAYS: CreditCardRecord = {
   id: "card-1",
   name: "C6 Bank",
-  closureType: "VARIABLE",
-  fixedClosureDay: null,
+  closureDay: null,
   dueDayOfMonth: 10,
-  closureNextMonth: false,
-  fixedClosurePreviousMonth: false,
+  color: "#0b6544",
+  loyaltyProgramId: null,
+  pointsPerDollar: null,
   createdAt: new Date(),
 };
 
@@ -75,25 +76,14 @@ function makePurchaseRepo(): ICreditCardPurchaseRepository {
   };
 }
 
-const FIXED_CARD: CreditCardRecord = {
+const CARD: CreditCardRecord = {
   id: "card-1",
   name: "Nubank",
-  closureType: "FIXED",
-  fixedClosureDay: 10,
+  closureDay: 10,
   dueDayOfMonth: 17,
-  closureNextMonth: false,
-  fixedClosurePreviousMonth: false,
-  createdAt: new Date(),
-};
-
-const FIXED_CARD_PREV_MONTH: CreditCardRecord = {
-  id: "card-1",
-  name: "Nubank",
-  closureType: "FIXED",
-  fixedClosureDay: 27,
-  dueDayOfMonth: 10,
-  closureNextMonth: false,
-  fixedClosurePreviousMonth: true,
+  color: "#0b6544",
+  loyaltyProgramId: null,
+  pointsPerDollar: null,
   createdAt: new Date(),
 };
 
@@ -110,7 +100,7 @@ describe("createInstallmentPurchaseUseCase — duplicate detection", () => {
       categoryId: null,
       createdAt: new Date(),
     };
-    const cardRepo = makeCardRepo(FIXED_CARD);
+    const cardRepo = makeCardRepo(CARD);
     const purchaseRepo = {
       ...makePurchaseRepo(),
       findPurchasesByPersonAndMonth: jest.fn().mockResolvedValue([existingPurchase]),
@@ -137,7 +127,7 @@ describe("createInstallmentPurchaseUseCase — duplicate detection", () => {
       categoryId: null,
       createdAt: new Date(),
     };
-    const cardRepo = makeCardRepo(FIXED_CARD);
+    const cardRepo = makeCardRepo(CARD);
     const purchaseRepo = {
       ...makePurchaseRepo(),
       findPurchasesByPersonAndMonth: jest.fn().mockResolvedValue([existingPurchase]),
@@ -155,7 +145,7 @@ describe("createInstallmentPurchaseUseCase — duplicate detection", () => {
 
 describe("createInstallmentPurchaseUseCase — split purchases", () => {
   it("persists one installment per person per installment number", async () => {
-    const cardRepo = makeCardRepo(FIXED_CARD);
+    const cardRepo = makeCardRepo(CARD);
     const purchaseRepo = makePurchaseRepo();
 
     const result = await createInstallmentPurchaseUseCase(
@@ -171,6 +161,7 @@ describe("createInstallmentPurchaseUseCase — split purchases", () => {
         categoryId: null,
         creditCardId: "card-1",
         purchaseDate: new Date("2026-05-04"),
+        billingMonth: { year: 2026, month: 5 },
       },
       purchaseRepo,
       cardRepo,
@@ -195,7 +186,7 @@ describe("createInstallmentPurchaseUseCase — split purchases", () => {
       categoryId: null,
       createdAt: new Date(),
     };
-    const cardRepo = makeCardRepo(FIXED_CARD);
+    const cardRepo = makeCardRepo(CARD);
     const purchaseRepo = {
       ...makePurchaseRepo(),
       findPurchasesByPersonAndMonth: jest
@@ -218,6 +209,7 @@ describe("createInstallmentPurchaseUseCase — split purchases", () => {
         categoryId: null,
         creditCardId: "card-1",
         purchaseDate: new Date("2026-05-04"),
+        billingMonth: { year: 2026, month: 5 },
       },
       purchaseRepo,
       cardRepo,
@@ -227,42 +219,8 @@ describe("createInstallmentPurchaseUseCase — split purchases", () => {
   });
 });
 
-describe("createInstallmentPurchaseUseCase — FIXED card with fixedClosurePreviousMonth=true", () => {
-  // fixedClosureDay=27, fixedClosurePreviousMonth=true
-  // April billing closes March 27; May billing closes April 27
-  it("purchase on April 20 (before April 27 closure) → May billing", async () => {
-    const cardRepo = makeCardRepo(FIXED_CARD_PREV_MONTH);
-    const purchaseRepo = makePurchaseRepo();
-    const result = await createInstallmentPurchaseUseCase(
-      { ...BASE_INPUT, purchaseDate: new Date("2026-04-20T12:00:00Z") },
-      purchaseRepo,
-      cardRepo,
-    );
-    const installments = (
-      result.record as unknown as { installments: { dueYear: number; dueMonth: number }[] }
-    ).installments;
-    expect(installments[0].dueMonth).toBe(5); // May
-    expect(installments[0].dueYear).toBe(2026);
-  });
-
-  it("purchase on April 27 (on closure day) → June billing", async () => {
-    const cardRepo = makeCardRepo(FIXED_CARD_PREV_MONTH);
-    const purchaseRepo = makePurchaseRepo();
-    const result = await createInstallmentPurchaseUseCase(
-      { ...BASE_INPUT, purchaseDate: new Date("2026-04-27T12:00:00Z") },
-      purchaseRepo,
-      cardRepo,
-    );
-    const installments = (
-      result.record as unknown as { installments: { dueYear: number; dueMonth: number }[] }
-    ).installments;
-    expect(installments[0].dueMonth).toBe(6); // June
-    expect(installments[0].dueYear).toBe(2026);
-  });
-});
-
 describe("createInstallmentPurchaseUseCase — explicit billing month", () => {
-  it("VARIABLE card: installments start at the billing month the user chose", async () => {
+  it("installments start at the billing month the user chose", async () => {
     const purchaseRepo = makePurchaseRepo();
     const result = await createInstallmentPurchaseUseCase(
       {
@@ -273,7 +231,7 @@ describe("createInstallmentPurchaseUseCase — explicit billing month", () => {
         billingMonth: { year: 2026, month: 12 },
       },
       purchaseRepo,
-      makeCardRepo(VARIABLE_CARD),
+      makeCardRepo(CARD_WITHOUT_DAYS),
     );
     expect(installmentsOf(result.record)).toEqual([
       expect.objectContaining({ dueYear: 2026, dueMonth: 12 }),
@@ -282,27 +240,27 @@ describe("createInstallmentPurchaseUseCase — explicit billing month", () => {
     ]);
   });
 
-  it("VARIABLE card without a billing month is rejected and nothing is saved", async () => {
+  it("a purchase without a billing month is rejected and nothing is saved", async () => {
     const purchaseRepo = makePurchaseRepo();
     await expect(
       createInstallmentPurchaseUseCase(
-        { ...BASE_INPUT, purchaseDate: new Date("2026-04-20T12:00:00Z") },
+        { ...BASE_INPUT, purchaseDate: new Date("2026-04-20T12:00:00Z"), billingMonth: undefined },
         purchaseRepo,
-        makeCardRepo(VARIABLE_CARD),
+        makeCardRepo(CARD_WITHOUT_DAYS),
       ),
-    ).rejects.toThrow("Billing month is required for variable-closure cards");
+    ).rejects.toThrow("Billing month is required");
     expect(purchaseRepo.save).not.toHaveBeenCalled();
   });
 
-  it("FIXED card: an explicit billing month overrides the computed one", async () => {
+  it("ignores the card's closing day: the chosen billing month wins", async () => {
     const result = await createInstallmentPurchaseUseCase(
       {
         ...BASE_INPUT,
-        purchaseDate: new Date("2026-04-02T12:00:00Z"), // computed would be April
+        purchaseDate: new Date("2026-04-02T12:00:00Z"),
         billingMonth: { year: 2026, month: 6 },
       },
       makePurchaseRepo(),
-      makeCardRepo(FIXED_CARD),
+      makeCardRepo(CARD),
     );
     expect(installmentsOf(result.record)[0]).toMatchObject({ dueYear: 2026, dueMonth: 6 });
   });
@@ -324,7 +282,7 @@ describe("createInstallmentPurchaseUseCase — explicit billing month", () => {
         billingMonth: { year: 2026, month: 5 },
       },
       makePurchaseRepo(),
-      makeCardRepo(VARIABLE_CARD),
+      makeCardRepo(CARD_WITHOUT_DAYS),
     );
     for (const inst of installmentsOf(result.record)) {
       expect(inst).toMatchObject({ dueYear: 2026, dueMonth: 5 });

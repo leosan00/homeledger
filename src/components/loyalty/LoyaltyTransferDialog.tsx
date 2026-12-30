@@ -1,9 +1,9 @@
 "use client";
 
-import { Dialog } from "@/components/ui/dialog";
+import { Sheet } from "@/components/ui/sheet";
 import { LoyaltyTransferForm } from "./LoyaltyTransferForm";
 
-type Program = { id: string; name: string; type: string };
+type Program = { id: string; name: string; type: string; color?: string };
 
 type Props = {
   open: boolean;
@@ -11,12 +11,26 @@ type Props = {
   onSuccess: () => void;
   programs: Program[];
   personId?: string;
+  balances?: Record<string, number>;
 };
 
-export function LoyaltyTransferDialog({ open, onClose, onSuccess, programs, personId }: Props) {
+/** Side panel to register a transfer between programs. */
+export function LoyaltyTransferDialog({
+  open,
+  onClose,
+  onSuccess,
+  programs,
+  personId,
+  balances,
+}: Props) {
   return (
-    <Dialog open={open} onClose={onClose} title="Nova Transferência">
-      <LoyaltyTransferForm programs={programs} onSuccess={onSuccess} personId={personId} />
-    </Dialog>
+    <Sheet open={open} onClose={onClose} title="Transferir pontos">
+      <LoyaltyTransferForm
+        programs={programs}
+        onSuccess={onSuccess}
+        personId={personId}
+        balances={balances}
+      />
+    </Sheet>
   );
 }

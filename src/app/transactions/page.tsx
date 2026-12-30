@@ -1,16 +1,12 @@
 import { cookies } from "next/headers";
 import { TransactionPageClient } from "@/components/transactions/TransactionPageClient";
-import { PageHeader } from "@/components/ui/page-header";
 
 type Person = { id: string; name: string };
 type Category = { id: string; name: string; parentId: string | null };
 type CreditCard = {
   id: string;
   name: string;
-  closureType: "FIXED" | "VARIABLE";
-  fixedClosureDay: number | null;
-  fixedClosurePreviousMonth: boolean;
-  closureNextMonth: boolean;
+  closureDay: number | null;
 };
 
 const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL ?? "http://localhost:3000";
@@ -53,6 +49,8 @@ async function getMonthlyView(year: number, month: number, personId?: string) {
 type SearchParams = {
   year?: string;
   month?: string;
+  /** "1" opens the new-transaction form (the mobile "+" tab and ⌘K link here). */
+  new?: string;
 };
 
 export default async function TransactionsPage({ searchParams }: { searchParams: SearchParams }) {
@@ -69,26 +67,16 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
   ]);
 
   return (
-    <div className="flex flex-col gap-6">
-      <PageHeader
-        eyebrow="Finanças"
-        title="Transações"
-        description={
-          transactions.length > 0
-            ? `${transactions.length} transações no mês. Compras feitas no mês, não é a visão da fatura do cartão.`
-            : "Compras feitas no mês, não é a visão da fatura do cartão."
-        }
-      />
-      <TransactionPageClient
-        year={year}
-        month={month}
-        people={people}
-        currentPersonId={globalPersonId}
-        categories={categories}
-        creditCards={creditCards}
-        transactions={transactions}
-        installments={installments}
-      />
-    </div>
+    <TransactionPageClient
+      year={year}
+      month={month}
+      people={people}
+      currentPersonId={globalPersonId}
+      categories={categories}
+      creditCards={creditCards}
+      transactions={transactions}
+      installments={installments}
+      openNewTransaction={searchParams.new === "1"}
+    />
   );
 }

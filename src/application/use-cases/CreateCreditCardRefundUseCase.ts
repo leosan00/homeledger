@@ -28,11 +28,7 @@ export async function createCreditCardRefundUseCase(
   const card = await creditCardRepo.findById(input.creditCardId);
   if (!card) throw new Error("Credit card not found");
 
-  const { year: dueYear, month: dueMonth } = resolveBillingMonth(
-    card,
-    input.refundDate,
-    input.billingMonth,
-  );
+  const { year: dueYear, month: dueMonth } = resolveBillingMonth(input.billingMonth);
 
   const refund = createCreditCardRefund({ ...input, dueYear, dueMonth });
   return refundRepo.save(refund);

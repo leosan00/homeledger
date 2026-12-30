@@ -11,6 +11,7 @@ type PrismaCategoryRow = {
   name: string;
   parentId: string | null;
   level: number;
+  monthlyBudget: { toString(): string } | null;
   createdAt: Date;
 };
 
@@ -20,6 +21,7 @@ function toRecord(row: PrismaCategoryRow): CategoryRecord {
     name: row.name,
     parentId: row.parentId,
     level: row.level,
+    monthlyBudget: row.monthlyBudget === null ? null : Number(row.monthlyBudget),
     householdId: HOUSEHOLD_ID,
     createdAt: row.createdAt,
   };
@@ -60,6 +62,7 @@ export class PrismaCategoryRepository implements ICategoryRepository {
         name: category.name,
         parentId: category.parentId,
         level: category.level,
+        ...(category.monthlyBudget !== undefined && { monthlyBudget: category.monthlyBudget }),
       },
     });
     return toRecord(row);

@@ -3,9 +3,16 @@
 import { useEffect, useState } from "react";
 import { usePrivacy } from "@/components/layout/PrivacyProvider";
 import { DatePicker } from "@/components/ui/date-picker";
+import { SheetFooter } from "@/components/ui/sheet";
 import { maskCurrency } from "@/lib/maskCurrency";
+import {
+  formatPoints,
+  formatSignedPoints,
+  pointsReceivedWithBonus,
+  quickTransferAmounts,
+} from "./loyaltyScreen";
 
-type Program = { id: string; name: string; type: string };
+type Program = { id: string; name: string; type: string; color?: string };
 
 type TransferPreview = { pointsReceived: number; destinationCostPer1k: number | null };
 
@@ -16,7 +23,7 @@ function computeTransferPreview(
 ): TransferPreview {
   const sentNum = Number(pointsSent) || 0;
   const bonusNum = Number(bonusPercent) || 0;
-  const pointsReceived = sentNum > 0 ? Math.round(sentNum * (1 + bonusNum / 100)) : 0;
+  const pointsReceived = pointsReceivedWithBonus(sentNum, bonusNum);
   const estimatedCostBrl = sourceAvgCostPer1k ? (sourceAvgCostPer1k * sentNum) / 1000 : 0;
   const destinationCostPer1k =
     sentNum > 0 && pointsReceived > 0 && sourceAvgCostPer1k
@@ -29,9 +36,11 @@ type Props = {
   programs: Program[];
   onSuccess: () => void;
   personId?: string;
+  /** Current balance per program id; enables the amount shortcuts and the before/after summary. */
+  balances?: Record<string, number>;
 };
 
-export function LoyaltyTransferForm({ programs, onSuccess, personId }: Props) {
+export function LoyaltyTransferForm({ programs, onSuccess, personId, balances }: Props) {
   const { hidden } = usePrivacy();
   const formatBrl = (value: number) =>
     maskCurrency(value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" }), hidden);
@@ -59,6 +68,7 @@ export function LoyaltyTransferForm({ programs, onSuccess, personId }: Props) {
     };
   }, [fromProgramId]);
 
+  const sentNum = Number(pointsSent) || 0;
   const { pointsReceived, destinationCostPer1k } = computeTransferPreview(
     sourceAvgCostPer1k,
     pointsSent,
@@ -66,6 +76,8 @@ export function LoyaltyTransferForm({ programs, onSuccess, personId }: Props) {
   );
 
   const fromProgram = programs.find((p) => p.id === fromProgramId);
+  const toProgram = programs.find((p) => p.id === toProgramId);
+  const sourceBalance = balances?.[fromProgramId];
   const isAirlineSource = fromProgram?.type === "AIRLINE";
   const destinationPrograms = programs.filter((p) => p.id !== fromProgramId);
 
@@ -105,7 +117,7 @@ export function LoyaltyTransferForm({ programs, onSuccess, personId }: Props) {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+    <form onSubmit={handleSubmit} className="flex flex-1 flex-col gap-4">
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div className="flex flex-col gap-1.5">
           <label className="text-sm font-medium" htmlFor="transfer-from">
@@ -186,20 +198,16 @@ export function LoyaltyTransferForm({ programs, onSuccess, personId }: Props) {
         </div>
       </div>
 
-      <div className="rounded-md bg-muted px-4 py-3 flex flex-col gap-2 text-sm">
-        <div className="flex items-center justify-between">
-          <span className="text-muted-foreground">Pontos recebidos</span>
-          <span className="font-semibold text-base">
-            {pointsReceived > 0 ? pointsReceived.toLocaleString("pt-BR") : "—"}
-          </span>
-        </div>
-        <div className="flex items-center justify-between">
-          <span className="text-muted-foreground">Custo/1k pts (destino, estimado)</span>
-          <span className="font-medium">
-            {destinationCostPer1k != null ? formatBrl(destinationCostPer1k) : "—"}
-          </span>
-        </div>
-      </div>
+      <QuickAmounts balance={sourceBalance} onPick={(points) => setPointsSent(String(points))} />
+
+      <TransferSummary
+        from={fromProgram}
+        to={toProgram}
+        sent={sentNum}
+        received={pointsReceived}
+        balances={balances}
+        destinationCost={destinationCostPer1k != null ? formatBrl(destinationCostPer1k) : "—"}
+      />
 
       <div className="flex flex-col gap-1.5">
         <span className="text-sm font-medium">Data</span>
@@ -221,13 +229,124 @@ export function LoyaltyTransferForm({ programs, onSuccess, personId }: Props) {
 
       {error && <p className="text-sm text-destructive">{error}</p>}
 
-      <button
-        type="submit"
-        disabled={loading || isAirlineSource}
-        className="w-full sm:w-auto px-4 py-2 text-sm font-medium rounded-md bg-primary text-primary-foreground hover:bg-primary/90 transition-colors disabled:opacity-50"
-      >
-        {loading ? "Salvando..." : "Registrar Transferência"}
-      </button>
+      <SheetFooter>
+        <button
+          type="submit"
+          disabled={loading || isAirlineSource}
+          className="inline-flex h-11 w-full items-center justify-center rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-50 sm:ml-auto sm:h-9 sm:w-auto sm:rounded-lg"
+        >
+          {loading ? "Salvando..." : "Registrar transferência"}
+        </button>
+      </SheetFooter>
     </form>
+  );
+}
+
+function QuickAmounts({
+  balance,
+  onPick,
+}: {
+  balance: number | undefined;
+  onPick: (points: number) => void;
+}) {
+  const amounts = quickTransferAmounts(balance ?? 0);
+  if (amounts.length === 0) return null;
+  return (
+    <fieldset className="m-0 flex flex-wrap gap-2 border-0 p-0">
+      <legend className="sr-only">Quantidades rápidas</legend>
+      {amounts.map((amount) => (
+        <button
+          key={amount.label}
+          type="button"
+          onClick={() => onPick(amount.points)}
+          className="h-8 rounded-lg border border-border bg-card px-3 text-[13px] tabular-nums transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          {amount.label}
+        </button>
+      ))}
+    </fieldset>
+  );
+}
+
+type SummaryProps = {
+  from: Program | undefined;
+  to: Program | undefined;
+  sent: number;
+  received: number;
+  balances: Record<string, number> | undefined;
+  destinationCost: string;
+};
+
+/** What leaves and enters each program and, when balances are known, where they end up. */
+function TransferSummary({ from, to, sent, received, balances, destinationCost }: SummaryProps) {
+  return (
+    <section
+      aria-label="Resumo"
+      className="flex flex-col gap-2 rounded-xl border border-border bg-card px-4 py-3 text-sm"
+    >
+      <SummaryRow
+        label="Sai de"
+        program={from}
+        value={sent > 0 ? formatSignedPoints(-sent) : "—"}
+      />
+      <SummaryRow
+        label="Entra em"
+        program={to}
+        value={received > 0 ? formatSignedPoints(received) : "—"}
+        positive
+      />
+      {balances && from && to && (
+        <div className="flex flex-col gap-1.5 border-t border-border pt-2">
+          <BalanceAfter name={from.name} value={(balances[from.id] ?? 0) - sent} />
+          <BalanceAfter name={to.name} value={(balances[to.id] ?? 0) + received} />
+        </div>
+      )}
+      <div className="flex items-center justify-between border-t border-border pt-2">
+        <span className="text-muted-foreground">Custo/1k pts (destino, estimado)</span>
+        <span className="font-medium tabular-nums">{destinationCost}</span>
+      </div>
+    </section>
+  );
+}
+
+function SummaryRow({
+  label,
+  program,
+  value,
+  positive,
+}: {
+  label: string;
+  program: Program | undefined;
+  value: string;
+  positive?: boolean;
+}) {
+  return (
+    <div className="flex items-center justify-between gap-3">
+      <span className="inline-flex items-center gap-2 text-muted-foreground">
+        {label}
+        {program && (
+          <>
+            <span
+              aria-hidden="true"
+              className="h-2.5 w-2.5 shrink-0 rounded-full"
+              style={{ backgroundColor: program.color }}
+            />
+            {program.name}
+          </>
+        )}
+      </span>
+      <span className={`font-semibold tabular-nums ${positive ? "text-income" : ""}`}>{value}</span>
+    </div>
+  );
+}
+
+function BalanceAfter({ name, value }: { name: string; value: number }) {
+  return (
+    <div className="flex items-center justify-between gap-3">
+      <span className="text-muted-foreground">{name} depois</span>
+      <span className={`font-medium tabular-nums ${value < 0 ? "text-destructive" : ""}`}>
+        {formatPoints(value)}
+      </span>
+    </div>
   );
 }

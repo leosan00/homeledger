@@ -11,17 +11,15 @@ test.describe("milhas", () => {
   });
 
   test("page loads with header", async ({ page }) => {
-    await expect(
-      page.getByRole("heading", { name: "Programas de Milhas", exact: true }),
-    ).toBeVisible();
-    await expect(page.getByRole("button", { name: "Transferir entre parceiros" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Adicionar Programa" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Milhas", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Transferir pontos" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "+ Novo programa" })).toBeVisible();
   });
 
   test("novo programa dialog opens and closes", async ({ page }) => {
-    await page.getByRole("button", { name: "Adicionar Programa" }).click();
+    await page.getByRole("button", { name: "+ Novo programa" }).click();
 
-    const dialog = page.getByRole("heading", { name: "Novo Programa de Milhas" });
+    const dialog = page.getByRole("heading", { name: "Novo programa" });
     await expect(dialog).toBeVisible();
     await expect(page.getByLabel("Nome")).toBeVisible();
     await expect(page.getByLabel("Tipo")).toBeVisible();
@@ -37,11 +35,11 @@ test.describe("milhas", () => {
     try {
       const programName = `E2E Miles ${Date.now()}`;
 
-      await page.getByRole("button", { name: "Adicionar Programa" }).click();
+      await page.getByRole("button", { name: "+ Novo programa" }).click();
       await page.locator("#prog-name").fill(programName);
       await page.getByRole("button", { name: "Salvar" }).click();
 
-      // No toast on program creation success - wait for it to appear in the list instead.
+      // No toast on program creation success - wait for its tile to appear instead.
       const programLink = page.getByRole("link", { name: new RegExp(programName) });
       await expect(programLink).toBeVisible();
 
@@ -51,8 +49,8 @@ test.describe("milhas", () => {
 
       await expect(page.getByRole("heading", { name: programName, exact: true })).toBeVisible();
 
-      await page.getByRole("button", { name: "+ Adicionar" }).click();
-      const txDialog = page.getByRole("heading", { name: "Nova Transação" });
+      await page.getByRole("button", { name: "+ Nova transação" }).click();
+      const txDialog = page.getByRole("heading", { name: "Nova transação" });
       await expect(txDialog).toBeVisible();
 
       const description = `E2E tx ${Date.now()}`;
@@ -67,7 +65,7 @@ test.describe("milhas", () => {
 
       await row.getByRole("button", { name: "Ações" }).click();
       // Dropdown menu items are portaled to document.body, so query at page level.
-      await page.getByRole("button", { name: "Excluir" }).click();
+      await page.getByRole("menuitem", { name: "Excluir" }).click();
 
       await expect(page.getByText("Transação excluída.")).toBeVisible();
       await expect(row).not.toBeVisible();

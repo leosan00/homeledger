@@ -8,15 +8,45 @@ import {
   TriangleAlertIcon,
 } from "lucide-react";
 import { useTheme } from "next-themes";
+import { useSyncExternalStore } from "react";
 import { Toaster as Sonner, type ToasterProps } from "sonner";
 
+// Below lg the tab bar owns the bottom of the screen, so toasts drop in from the top instead.
+const MOBILE_QUERY = "(max-width: 1023px)";
+
+function subscribe(onChange: () => void) {
+  const query = window.matchMedia(MOBILE_QUERY);
+  query.addEventListener("change", onChange);
+  return () => query.removeEventListener("change", onChange);
+}
+
+function useIsBelowLg() {
+  return useSyncExternalStore(
+    subscribe,
+    () => window.matchMedia(MOBILE_QUERY).matches,
+    () => false,
+  );
+}
+
+const TOP_UNDER_NOTCH = "calc(env(safe-area-inset-top) + 0.75rem)";
+
+/**
+ * App-wide toasts: a card with a tinted icon chip and a thin stripe in the toast's colour
+ * (styles in globals.css under `.hl-toast`). Bottom-right on desktop, top-centre under the
+ * notch on phones and the installed PWA.
+ */
 const Toaster = ({ ...props }: ToasterProps) => {
   const { theme = "system" } = useTheme();
+  const belowLg = useIsBelowLg();
 
   return (
     <Sonner
       theme={theme as ToasterProps["theme"]}
       className="toaster group"
+      position={belowLg ? "top-center" : "bottom-right"}
+      offset={belowLg ? { top: TOP_UNDER_NOTCH } : undefined}
+      mobileOffset={{ top: TOP_UNDER_NOTCH, left: "0.75rem", right: "0.75rem" }}
+      gap={10}
       icons={{
         success: <CircleCheckIcon className="size-4" />,
         info: <InfoIcon className="size-4" />,
@@ -26,24 +56,15 @@ const Toaster = ({ ...props }: ToasterProps) => {
       }}
       style={
         {
-          "--normal-bg": "var(--popover)",
-          "--normal-text": "var(--popover-foreground)",
-          "--normal-border": "var(--border)",
-          "--success-bg": "var(--success, #16a34a)",
-          "--success-text": "#ffffff",
-          "--success-border": "var(--success, #16a34a)",
-          "--error-bg": "var(--destructive)",
-          "--error-text": "var(--destructive-foreground)",
-          "--error-border": "var(--destructive)",
-          "--warning-bg": "#d97706",
-          "--warning-text": "#ffffff",
-          "--warning-border": "#d97706",
-          "--border-radius": "var(--radius)",
+          "--normal-bg": "hsl(var(--card))",
+          "--normal-text": "hsl(var(--card-foreground))",
+          "--normal-border": "hsl(var(--border))",
+          "--border-radius": "0.875rem",
         } as React.CSSProperties
       }
       toastOptions={{
         classNames: {
-          toast: "cn-toast",
+          toast: "hl-toast",
         },
       }}
       {...props}

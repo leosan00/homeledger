@@ -1,202 +1,131 @@
 "use client";
 
-import { ArrowLeftRight } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
-import { usePrivacy } from "@/components/layout/PrivacyProvider";
-import { Button } from "@/components/ui/button";
-import { PageHeader } from "@/components/ui/page-header";
-import { maskCurrency } from "@/lib/maskCurrency";
+import { useMemo, useState } from "react";
+import { LoyaltyActivityAside } from "./LoyaltyActivityAside";
+import { LoyaltyCardAccrualTable } from "./LoyaltyCardAccrualTable";
 import { LoyaltyProgramCreateDialog } from "./LoyaltyProgramCreateDialog";
-import { LoyaltyProgramList } from "./LoyaltyProgramList";
+import { AddProgramTile, LoyaltyProgramTile } from "./LoyaltyProgramTile";
+import { LoyaltySimulateDialog } from "./LoyaltySimulateDialog";
 import { LoyaltyTransferDialog } from "./LoyaltyTransferDialog";
 import { LoyaltyTransferTable } from "./LoyaltyTransferTable";
-
-type Program = {
-  id: string;
-  name: string;
-  type: string;
-  color: string;
-  createdAt: string;
-  updatedAt: string;
-};
-
-type Transfer = {
-  id: string;
-  fromProgramId: string;
-  toProgramId: string;
-  pointsSent: number;
-  pointsReceived: number;
-  transferDate: string;
-  description: string | null;
-};
-
-type Summary = {
-  currentBalance: number;
-  totalInvested: number;
-  totalPurchasedPoints: number;
-  avgCostPer1kPoints: number;
-  totalValueRedeemed: number;
-  totalExpired: number;
-  overallRoi: number | null;
-};
+import type { LoyaltyOverviewData } from "./loyaltyOverview.types";
+import { formatPoints, monthLabel } from "./loyaltyScreen";
 
 type Props = {
-  programs: Program[];
-  transfers: Transfer[];
-  summaries: Record<string, Summary>;
+  overview: LoyaltyOverviewData;
   personId?: string;
 };
 
-function SecondaryStat({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="p-5 flex flex-col justify-center gap-1">
-      <span className="text-lg font-semibold tabular-nums tracking-tight">{value}</span>
-      <span className="text-xs text-muted-foreground">{label}</span>
-    </div>
-  );
-}
+const SECONDARY_BUTTON =
+  "inline-flex h-11 items-center rounded-xl border border-border bg-card px-4 text-sm font-medium transition-colors hover:bg-muted disabled:opacity-50 lg:h-9 lg:rounded-lg lg:px-3.5";
 
-export function LoyaltyPageClient({ programs, transfers, summaries, personId }: Props) {
+export function LoyaltyPageClient({ overview, personId }: Props) {
   const router = useRouter();
   const [openProgram, setOpenProgram] = useState(false);
   const [openTransfer, setOpenTransfer] = useState(false);
-  const { hidden } = usePrivacy();
-  const formatBrl = (value: number) =>
-    maskCurrency(value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" }), hidden);
-
-  function handleProgramSuccess() {
-    setOpenProgram(false);
-    router.refresh();
-  }
-
-  function handleTransferSuccess() {
-    setOpenTransfer(false);
-    router.refresh();
-  }
-
-  const totals = programs.reduce(
-    (acc, p) => {
-      const s = summaries[p.id];
-      if (!s) return acc;
-      acc.points += s.currentBalance;
-      acc.invested += s.totalInvested;
-      acc.purchasedPoints += s.totalPurchasedPoints;
-      acc.redeemed += s.totalValueRedeemed;
-      return acc;
-    },
-    { points: 0, invested: 0, purchasedPoints: 0, redeemed: 0 },
+  const [openSimulator, setOpenSimulator] = useState(false);
+  const { programs } = overview;
+  const balances = useMemo(
+    () => Object.fromEntries(programs.map((p) => [p.id, p.balance])),
+    [programs],
   );
-  const blendedCostPer1k =
-    totals.purchasedPoints > 0 ? (totals.invested / totals.purchasedPoints) * 1000 : 0;
-  const blendedRoi =
-    totals.invested > 0 ? ((totals.redeemed - totals.invested) / totals.invested) * 100 : null;
+
+  function done(close: (open: boolean) => void) {
+    close(false);
+    router.refresh();
+  }
+
+  const summary = [monthLabel(overview.year, overview.month)];
+  if (overview.estimatedTotal > 0)
+    summary.push(`${formatPoints(overview.estimatedTotal)} pontos estimados no mês`);
 
   return (
-    <div className="flex flex-col gap-10">
-      <div className="flex flex-col gap-6">
-        <PageHeader
-          eyebrow="Finanças"
-          title="Programas de Milhas"
-          description={programs.length > 0 ? `${programs.length} programas cadastrados` : undefined}
+    <div className="flex flex-col gap-5">
+      <header className="flex flex-wrap items-center gap-3">
+        <div className="flex min-w-0 basis-full flex-col gap-0.5 sm:basis-0 sm:flex-1">
+          <h1 className="text-[22px] font-semibold tracking-tight lg:text-2xl">Milhas</h1>
+          <p className="text-xs text-muted-foreground tabular-nums lg:text-[13px]">
+            {summary.join(" · ")}
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setOpenSimulator(true)}
+          disabled={programs.length === 0}
+          className={SECONDARY_BUTTON}
         >
-          <Button onClick={() => setOpenTransfer(true)} className="w-full sm:w-auto shrink-0 gap-2">
-            <ArrowLeftRight className="w-4 h-4" />
-            Transferir entre parceiros
-          </Button>
-        </PageHeader>
+          Simular compra
+        </button>
+        <button
+          type="button"
+          onClick={() => setOpenTransfer(true)}
+          disabled={programs.length < 2}
+          className={SECONDARY_BUTTON}
+        >
+          Transferir pontos
+        </button>
+        <button
+          type="button"
+          onClick={() => setOpenProgram(true)}
+          className="inline-flex h-11 items-center rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 lg:h-9 lg:rounded-lg lg:px-3.5"
+        >
+          + Novo programa
+        </button>
+      </header>
 
-        {programs.length > 0 && (
-          <>
-            <div className="rounded-xl border bg-card overflow-hidden grid sm:grid-cols-[1.3fr,1fr,1fr,1fr] divide-y sm:divide-y-0 sm:divide-x">
-              <div className="p-5 flex flex-col gap-1 justify-center">
-                <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
-                  Total de Pontos
-                </span>
-                <span className="text-4xl font-semibold tabular-nums tracking-tight text-primary leading-none">
-                  {totals.points.toLocaleString("pt-BR")}
-                </span>
-              </div>
-              <SecondaryStat label="Total Investido" value={formatBrl(totals.invested)} />
-              <SecondaryStat
-                label="Custo Médio/1k pts"
-                value={blendedCostPer1k > 0 ? formatBrl(blendedCostPer1k) : "—"}
-              />
-              <SecondaryStat
-                label="ROI Geral"
-                value={
-                  totals.redeemed === 0
-                    ? "Nenhum resgate"
-                    : blendedRoi != null
-                      ? `${blendedRoi.toFixed(1)}%`
-                      : "—"
-                }
-              />
-            </div>
-
-            <h2 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide">
-              Resumo por Programa
-            </h2>
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
-              {programs.map((p) => {
-                const s = summaries[p.id];
-                return (
-                  <div
-                    key={p.id}
-                    className="rounded-xl border bg-card p-4 flex flex-col gap-1.5 min-w-0"
-                    style={{
-                      background: `linear-gradient(135deg, ${p.color}18 0%, transparent 70%)`,
-                    }}
-                  >
-                    <span className="flex items-center gap-1.5 min-w-0">
-                      <span
-                        className="w-2 h-2 rounded-full shrink-0"
-                        style={{ backgroundColor: p.color }}
-                      />
-                      <span className="text-xs font-medium text-muted-foreground truncate">
-                        {p.name}
-                      </span>
-                    </span>
-                    <span className="text-2xl font-bold tabular-nums tracking-tight leading-none">
-                      {(s?.currentBalance ?? 0).toLocaleString("pt-BR")}
-                    </span>
-                    <span className="text-xs text-muted-foreground">pontos</span>
-                    <span className="text-xs text-muted-foreground pt-1 border-t mt-1">
-                      Custo/1k pts:{" "}
-                      {s && s.avgCostPer1kPoints > 0 ? formatBrl(s.avgCostPer1kPoints) : "—"}
-                    </span>
-                    <span className="text-xs text-muted-foreground">
-                      Investido: {formatBrl(s?.totalInvested ?? 0)}
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
-          </>
-        )}
-
-        <LoyaltyProgramCreateDialog
-          open={openProgram}
-          onClose={() => setOpenProgram(false)}
-          onSuccess={handleProgramSuccess}
-        />
-        <LoyaltyProgramList programs={programs} onAdd={() => setOpenProgram(true)} />
+      <div className="flex flex-wrap gap-5">
+        {programs.map((program) => (
+          <LoyaltyProgramTile key={program.id} program={program} />
+        ))}
+        {programs.length === 0 && <AddProgramTile onClick={() => setOpenProgram(true)} />}
       </div>
 
-      <div className="flex flex-col gap-4">
-        <h2 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide">
-          Histórico de Transferências
-        </h2>
+      {programs.length > 0 && (
+        <div className="flex flex-wrap items-start gap-5">
+          {overview.cardAccrual.length > 0 ? (
+            <LoyaltyCardAccrualTable
+              rows={overview.cardAccrual}
+              programs={programs}
+              usdBrlRate={overview.usdBrlRate}
+            />
+          ) : (
+            <p className="min-w-0 flex-[3_1_520px] rounded-xl border border-dashed border-border px-5 py-4 text-sm text-muted-foreground">
+              Vincule um programa e a taxa de pontos a um cartão, em Cartões, para estimar o acúmulo
+              do mês.
+            </p>
+          )}
+          <LoyaltyActivityAside
+            expiry={overview.expiry}
+            recent={overview.recent}
+            programs={programs}
+            today={new Date()}
+          />
+        </div>
+      )}
 
-        <LoyaltyTransferDialog
-          open={openTransfer}
-          onClose={() => setOpenTransfer(false)}
-          onSuccess={handleTransferSuccess}
-          programs={programs}
-          personId={personId}
-        />
-        <LoyaltyTransferTable transfers={transfers} programs={programs} />
-      </div>
+      {programs.length > 0 && (
+        <LoyaltyTransferTable transfers={overview.transfers} programs={programs} />
+      )}
+
+      <LoyaltyProgramCreateDialog
+        open={openProgram}
+        onClose={() => setOpenProgram(false)}
+        onSuccess={() => done(setOpenProgram)}
+      />
+      <LoyaltyTransferDialog
+        open={openTransfer}
+        onClose={() => setOpenTransfer(false)}
+        onSuccess={() => done(setOpenTransfer)}
+        programs={programs}
+        personId={personId}
+        balances={balances}
+      />
+      <LoyaltySimulateDialog
+        open={openSimulator}
+        programs={programs}
+        onClose={() => setOpenSimulator(false)}
+      />
     </div>
   );
 }

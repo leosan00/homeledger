@@ -10,7 +10,21 @@ type Input = {
   name: string;
   parentId: string | null;
   householdId: string;
+  /** Omit to keep the current budget; null clears it. */
+  monthlyBudget?: number | null;
 };
+
+function resolveBudget(input: Input, existing: CategoryRecord): number | null {
+  if (input.monthlyBudget === undefined) {
+    return input.parentId === null ? (existing.monthlyBudget ?? null) : null;
+  }
+  if (input.monthlyBudget === null) return null;
+  if (!Number.isFinite(input.monthlyBudget) || input.monthlyBudget < 0) {
+    throw new Error("Budget must be a non-negative amount");
+  }
+  if (input.parentId !== null) throw new Error("Only category groups can have a budget");
+  return input.monthlyBudget;
+}
 
 async function ensureNoDuplicateRootName(
   repo: ICategoryRepository,
@@ -47,6 +61,8 @@ export async function updateCategoryUseCase(
   const existing = await repo.findById(input.id);
   if (!existing) throw new Error("Category not found");
 
+  const monthlyBudget = resolveBudget(input, existing);
+
   if (input.parentId === null) {
     await ensureNoDuplicateRootName(repo, input.name, input.id, input.householdId);
   }
@@ -62,6 +78,6 @@ export async function updateCategoryUseCase(
     parent,
   });
 
-  const saved = await repo.save(updated);
+  const saved = await repo.save({ ...updated, monthlyBudget });
   return saved;
 }

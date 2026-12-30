@@ -1,53 +1,73 @@
-import { Button } from "@/components/ui/button";
-import { formatBRL } from "../../credit-cards/bulk-add/installmentNote";
+import Link from "next/link";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { formatBRL } from "./installmentNote";
 import type { Totals } from "./summary";
 
 type Props = {
-  count: number;
-  spendingCents: number;
+  totals: Totals;
   progress: { current: number; total: number } | null;
   submitting: boolean;
   onSubmit: () => void;
 };
 
-/** Always in reach: how much is waiting to be sent, and the single send button. */
-export function BulkFooter({ count, spendingCents, progress, submitting, onSubmit }: Props) {
+function plural(count: number): string {
+  return `${count} ${count === 1 ? "lançamento" : "lançamentos"}`;
+}
+
+/** Always in reach: what is waiting to be saved, and the single save button. */
+export function BulkFooter({ totals, progress, submitting, onSubmit }: Props) {
   return (
-    <div className="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-t border-border bg-background py-3">
-      <p className="text-sm text-muted-foreground" aria-live="polite">
+    <div className="sticky bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-20 flex flex-wrap items-center gap-x-4 gap-y-3 rounded-xl border border-border bg-card px-4 py-3 shadow-lg shadow-black/[0.06] sm:px-5 lg:bottom-4">
+      <p className="min-w-0 flex-1 text-sm" aria-live="polite">
         {progress ? (
-          `Enviando ${progress.current} de ${progress.total}…`
+          <span className="text-muted-foreground">
+            Salvando {progress.current} de {progress.total}…
+          </span>
         ) : (
-          <Summary count={count} spendingCents={spendingCents} />
+          <Summary totals={totals} />
         )}
       </p>
-      <Button type="button" onClick={onSubmit} disabled={submitting}>
-        {submitting ? "Enviando…" : "Enviar tudo"}
+      <Link
+        href="/transactions"
+        className={buttonVariants({ variant: "outline", className: "hidden sm:inline-flex" })}
+      >
+        Cancelar
+      </Link>
+      <Button
+        type="button"
+        onClick={onSubmit}
+        disabled={submitting || totals.count === 0}
+        className="w-full sm:w-auto"
+      >
+        {submitting ? "Salvando…" : `Salvar ${plural(totals.count)}`}
       </Button>
     </div>
   );
 }
 
-function Summary({ count, spendingCents }: { count: number; spendingCents: number }) {
-  if (count === 0) return <>Nada para enviar ainda.</>;
+function Summary({ totals }: { totals: Totals }) {
+  if (totals.count === 0) {
+    return <span className="text-muted-foreground">Nada para salvar ainda.</span>;
+  }
   return (
-    <>
-      {count} {count === 1 ? "lançamento" : "lançamentos"} para enviar
-      {spendingCents > 0 && (
+    <span className="tabular-nums">
+      <strong className="font-semibold">{plural(totals.count)}</strong>
+      {totals.expenseCents > 0 && (
         <>
-          {" · gastos "}
-          <span className="font-semibold tracking-tight tabular-nums text-foreground">
-            −{formatBRL(spendingCents)}
-          </span>
+          <span className="text-muted-foreground"> · despesas </span>
+          <strong className="amount-negative font-semibold tracking-tight">
+            −{formatBRL(totals.expenseCents)}
+          </strong>
         </>
       )}
-    </>
+      {totals.incomeCents > 0 && (
+        <>
+          <span className="text-muted-foreground"> · receitas </span>
+          <strong className="amount-positive font-semibold tracking-tight">
+            +{formatBRL(totals.incomeCents)}
+          </strong>
+        </>
+      )}
+    </span>
   );
-}
-
-export function combineTotals(...parts: Totals[]): { count: number; spendingCents: number } {
-  return {
-    count: parts.reduce((sum, p) => sum + p.count, 0),
-    spendingCents: parts.reduce((sum, p) => sum + p.expenseCents, 0),
-  };
 }

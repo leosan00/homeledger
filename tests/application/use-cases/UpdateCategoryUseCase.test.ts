@@ -106,4 +106,58 @@ describe("updateCategoryUseCase", () => {
     );
     expect(result.level).toBe(1);
   });
+  describe("monthly budget", () => {
+    const base = { id: "cat-1", name: "Food", parentId: null, householdId: "default" };
+
+    it("sets a budget on a group", async () => {
+      const repo = makeRepo([category({ id: "cat-1" })]);
+      const result = await updateCategoryUseCase({ ...base, monthlyBudget: 2200 }, repo);
+      expect(result.monthlyBudget).toBe(2200);
+    });
+
+    it("clears the budget when given null", async () => {
+      const repo = makeRepo([category({ id: "cat-1", monthlyBudget: 500 })]);
+      const result = await updateCategoryUseCase({ ...base, monthlyBudget: null }, repo);
+      expect(result.monthlyBudget).toBeNull();
+    });
+
+    it("keeps the existing budget when the field is omitted", async () => {
+      const repo = makeRepo([category({ id: "cat-1", monthlyBudget: 500 })]);
+      const result = await updateCategoryUseCase(base, repo);
+      expect(result.monthlyBudget).toBe(500);
+    });
+
+    it("rejects a negative budget", async () => {
+      const repo = makeRepo([category({ id: "cat-1" })]);
+      await expect(updateCategoryUseCase({ ...base, monthlyBudget: -1 }, repo)).rejects.toThrow(
+        "Budget must be a non-negative amount",
+      );
+    });
+
+    it("rejects a budget on a subcategory", async () => {
+      const root = category({ id: "root", name: "Food" });
+      const leaf = category({ id: "cat-1", name: "Mercado", parentId: "root", level: 1 });
+      const repo = makeRepo([root, leaf]);
+      await expect(
+        updateCategoryUseCase(
+          {
+            id: "cat-1",
+            name: "Mercado",
+            parentId: "root",
+            householdId: "default",
+            monthlyBudget: 100,
+          },
+          repo,
+        ),
+      ).rejects.toThrow("Only category groups can have a budget");
+    });
+
+    it("drops the budget when a group is moved under another group", async () => {
+      const target = category({ id: "cat-1", name: "Food", monthlyBudget: 500 });
+      const other = category({ id: "cat-2", name: "Transport" });
+      const repo = makeRepo([target, other]);
+      const result = await updateCategoryUseCase({ ...base, parentId: "cat-2" }, repo);
+      expect(result.monthlyBudget).toBeNull();
+    });
+  });
 });

@@ -3,13 +3,14 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
-import { usePrivacy } from "@/components/layout/PrivacyProvider";
-import { maskCurrency } from "@/lib/maskCurrency";
-import { AddTransactionModal } from "./AddTransactionModal";
+import { TablePagination } from "@/components/ui/table-pagination";
+import { usePagination } from "@/lib/pagination";
+import { AddTransactionSheet } from "./AddTransactionSheet";
 import { EditTransactionModal } from "./EditTransactionModal";
-import { LoyaltyProgramToolbar } from "./LoyaltyProgramToolbar";
+import { LoyaltyProgramHeader } from "./LoyaltyProgramHeader";
+import { LoyaltyProgramSummary } from "./LoyaltyProgramSummary";
 import { SortIndicator, TransactionCardList, TransactionRow } from "./LoyaltyTransactionRow";
-import { formatBrl, formatPts, type Transaction } from "./loyaltyFormat";
+import type { Transaction } from "./loyaltyFormat";
 
 type Summary = {
   currentBalance: number;
@@ -41,21 +42,11 @@ type Props = {
   defaultPersonId?: string;
 };
 
-function SummaryCard({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="rounded-xl border bg-card p-4 flex flex-col gap-1">
-      <span className="text-xs text-muted-foreground uppercase tracking-wide">{label}</span>
-      <span className="text-lg font-semibold">{value}</span>
-    </div>
-  );
-}
-
 type SortKey = "date" | "expiresAt";
 type SortDir = "asc" | "desc";
 
 export function LoyaltyProgramDetail({ program, report, defaultPersonId = "" }: Props) {
   const router = useRouter();
-  const { hidden } = usePrivacy();
   const [showModal, setShowModal] = useState(false);
   const [editingTx, setEditingTx] = useState<Transaction | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -95,45 +86,22 @@ export function LoyaltyProgramDetail({ program, report, defaultPersonId = "" }: 
     const cmp = aVal < bVal ? -1 : aVal > bVal ? 1 : 0;
     return sortDir === "asc" ? cmp : -cmp;
   });
+  const pagination = usePagination(sorted);
 
   return (
-    <div className="flex flex-col gap-8">
-      <LoyaltyProgramToolbar program={program} summary={summary} />
-
-      {/* Summary */}
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
-        <SummaryCard label="Saldo" value={formatPts(summary.currentBalance)} />
-        <SummaryCard
-          label="Total Investido"
-          value={maskCurrency(formatBrl(summary.totalInvested), hidden)}
+    <div className="flex flex-col gap-6">
+      <div className="flex flex-col gap-5">
+        <LoyaltyProgramHeader
+          program={program}
+          balance={summary.currentBalance}
+          summary={summary}
+          onNewTransaction={() => setShowModal(true)}
         />
-        <SummaryCard
-          label="Custo/1k pts"
-          value={
-            summary.avgCostPer1kPoints > 0
-              ? maskCurrency(formatBrl(summary.avgCostPer1kPoints), hidden)
-              : "—"
-          }
-        />
-        <SummaryCard
-          label="Total Resgatado"
-          value={maskCurrency(formatBrl(summary.totalValueRedeemed), hidden)}
-        />
-        <SummaryCard label="Expirados" value={formatPts(summary.totalExpired)} />
-        <SummaryCard
-          label="ROI Geral"
-          value={
-            summary.totalValueRedeemed === 0
-              ? "Nenhum resgate"
-              : summary.overallRoi != null
-                ? `${summary.overallRoi.toFixed(1)}%`
-                : "—"
-          }
-        />
+        <LoyaltyProgramSummary summary={summary} />
       </div>
 
       {showModal && (
-        <AddTransactionModal
+        <AddTransactionSheet
           programId={program.id}
           defaultPersonId={defaultPersonId}
           existingTransactions={transactions}
@@ -158,20 +126,7 @@ export function LoyaltyProgramDetail({ program, report, defaultPersonId = "" }: 
 
       {/* Transaction list */}
       <div className="flex flex-col gap-2">
-        <div className="flex items-center justify-between gap-3">
-          <h2 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide">
-            Transações
-          </h2>
-          <div className="flex items-center gap-2 ml-auto">
-            <button
-              type="button"
-              onClick={() => setShowModal(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md bg-primary text-primary-foreground hover:bg-primary/90 transition-colors"
-            >
-              + Adicionar
-            </button>
-          </div>
-        </div>
+        <h2 className="m-0 text-base font-semibold tracking-tight">Transações</h2>
         {sorted.length === 0 ? (
           <p className="text-sm text-muted-foreground py-8 text-center">
             Nenhuma transação registrada.
@@ -215,7 +170,7 @@ export function LoyaltyProgramDetail({ program, report, defaultPersonId = "" }: 
                   </tr>
                 </thead>
                 <tbody>
-                  {sorted.map((tx) => (
+                  {pagination.rows.map((tx) => (
                     <TransactionRow
                       key={tx.id}
                       tx={tx}
@@ -228,7 +183,7 @@ export function LoyaltyProgramDetail({ program, report, defaultPersonId = "" }: 
               </table>
             </div>
             <TransactionCardList
-              transactions={sorted}
+              transactions={pagination.rows}
               sortKey={sortKey}
               sortDir={sortDir}
               onSortKeyChange={(key) => {
@@ -240,16 +195,9 @@ export function LoyaltyProgramDetail({ program, report, defaultPersonId = "" }: 
               onEdit={setEditingTx}
               onDelete={handleDelete}
             />
+            <TablePagination {...pagination} />
           </>
         )}
-      </div>
-
-      {/* Program accent */}
-      <div className="flex items-center gap-2 text-xs text-muted-foreground">
-        <span className="w-3 h-3 rounded-full" style={{ backgroundColor: program.color }} />
-        <span>
-          {program.name} · {program.type}
-        </span>
       </div>
     </div>
   );

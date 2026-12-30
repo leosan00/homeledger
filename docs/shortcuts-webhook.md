@@ -110,8 +110,9 @@ Open **A revisar** (the nav link shows how many purchases are waiting). For each
 - **Pago com** starts on the registered credit card that matched, or on debit. Choose another
   option when needed.
 - **Categoria** starts on the category learned from earlier purchases at the same merchant, if any.
-- **Fatura** appears for variable-closure cards and must be chosen. Fixed-closure cards compute it
-  from the closing day.
+- **Fatura** appears when a credit card is chosen. It starts on the bill suggested by the card's
+  closing day (on or after it → next month) and can be changed; a card without a closing day needs
+  it picked.
 
 **Confirmar** creates the expense (or a single-installment credit card purchase) and warns when it
 looks like one you already entered. **Descartar** drops the purchase without recording anything.

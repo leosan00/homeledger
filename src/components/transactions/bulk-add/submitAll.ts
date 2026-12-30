@@ -1,15 +1,13 @@
-import { submitPurchase } from "../../credit-cards/bulk-add/submitPurchase";
-import {
-  type ClosureType,
-  resolveRowBillingMonth,
-  validateBillingMonth,
-  validatePersonId,
-  validateRow as validatePurchaseRow,
-} from "../../credit-cards/bulk-add/types";
-import type { CardSectionState } from "../../credit-cards/bulk-add/useCardSections";
+import { submitPurchase } from "./submitPurchase";
 import { submitRow } from "./submitRow";
-import { pendingCardRows, pendingNormalRows } from "./summary";
-import { type BulkRow, validateRow } from "./types";
+import { pendingRows } from "./summary";
+import {
+  type BulkRow,
+  type ClosureDays,
+  cardIdOf,
+  effectiveBillingMonth,
+  validateRow,
+} from "./types";
 
 export type RowPatch = {
   status: "loading" | "success" | "error";
@@ -25,37 +23,24 @@ export type SubmitJob = {
 
 export type Outcome = { succeeded: number; failed: number };
 
-export function normalJobs(
-  rows: BulkRow[],
-  update: (clientId: string, patch: RowPatch) => void,
-): SubmitJob[] {
-  return pendingNormalRows(rows).map((row) => ({
-    validationError: validateRow(row),
-    send: () => submitRow(row),
-    update: (patch) => update(row.clientId, patch),
-  }));
+function send(row: BulkRow, closureDays: ClosureDays): Promise<{ isDuplicate: boolean }> {
+  const cardId = cardIdOf(row);
+  if (!cardId) return submitRow(row);
+  const billingMonth = effectiveBillingMonth(row, closureDays[cardId] ?? null);
+  return submitPurchase(row.personId, row, cardId, billingMonth);
 }
 
-export function cardJobs(
-  sections: CardSectionState[],
-  closureTypes: Record<string, ClosureType>,
-  update: (cardId: string, rowId: string, patch: RowPatch) => void,
+/** One job per pending row: card purchases go to installments, the rest to expenses/incomes. */
+export function bulkJobs(
+  rows: BulkRow[],
+  update: (clientId: string, patch: RowPatch) => void,
+  closureDays: ClosureDays = {},
 ): SubmitJob[] {
-  return sections.flatMap((section) => {
-    const closureType = closureTypes[section.cardId] ?? "FIXED";
-    const personError = validatePersonId(section.personId);
-    return pendingCardRows(section).map((row) => {
-      const billingMonth = resolveRowBillingMonth(row, section.billingMonth);
-      return {
-        validationError:
-          personError ??
-          validatePurchaseRow(row) ??
-          validateBillingMonth(billingMonth, closureType),
-        send: () => submitPurchase(section.personId, row, section.cardId, billingMonth),
-        update: (patch) => update(section.cardId, row.rowId, patch),
-      };
-    });
-  });
+  return pendingRows(rows).map((row) => ({
+    validationError: validateRow(row, closureDays),
+    send: () => send(row, closureDays),
+    update: (patch) => update(row.clientId, patch),
+  }));
 }
 
 async function runJob(job: SubmitJob): Promise<boolean> {

@@ -1,17 +1,13 @@
-import {
-  type ClosureType,
-  type CreditCardRecord,
-  createCreditCard,
-} from "../../domain/entities/CreditCard";
+import { type CreditCardRecord, createCreditCard } from "../../domain/entities/CreditCard";
 import type { ICreditCardRepository } from "../../domain/repositories/ICreditCardRepository";
 
 type Input = {
   name: string;
-  closureType: ClosureType;
-  fixedClosureDay: number | null;
-  fixedClosurePreviousMonth: boolean;
-  dueDayOfMonth: number;
-  closureNextMonth: boolean;
+  closureDay?: number | null;
+  dueDayOfMonth?: number | null;
+  color?: string;
+  loyaltyProgramId?: string | null;
+  pointsPerDollar?: number | null;
 };
 
 export async function createCreditCardUseCase(

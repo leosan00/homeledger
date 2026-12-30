@@ -5,12 +5,14 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { CategoryCombobox } from "@/components/ui/category-combobox";
-import { CurrencyInput } from "@/components/ui/currency-input";
 import { DatePicker } from "@/components/ui/date-picker";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Select } from "@/components/ui/select";
+import { SheetFooter } from "@/components/ui/sheet";
 import { parseCurrencyBR } from "@/lib/utils";
+import { AmountField } from "./unifiedTransactionForm/fields";
 
 type Person = { id: string; name: string };
 type Category = { id: string; name: string; parentId: string | null };
@@ -30,13 +32,35 @@ type Props = {
   categories: Category[];
   defaultPersonId?: string;
   onSuccess?: () => void;
+  /** Shown as "Cancelar" in the sheet footer. */
+  onCancel?: () => void;
 };
+
+const TYPE_OPTIONS = [
+  { value: "EXPENSE" as const, label: "Despesa" },
+  { value: "INCOME" as const, label: "Receita" },
+];
+
+function FormFooter({ loading, onCancel }: { loading: boolean; onCancel?: () => void }) {
+  return (
+    <SheetFooter>
+      <Button type="button" variant="outline" onClick={onCancel} className="hidden sm:inline-flex">
+        Cancelar
+      </Button>
+      <span className="hidden flex-1 sm:block" />
+      <Button type="submit" disabled={loading} className="h-11 flex-1 sm:h-9 sm:flex-none">
+        {loading ? "Salvando…" : "Salvar"}
+      </Button>
+    </SheetFooter>
+  );
+}
 
 export function RecurringTransactionForm({
   people,
   categories,
   defaultPersonId = "",
   onSuccess,
+  onCancel,
 }: Props) {
   const router = useRouter();
   const today = new Date().toISOString().split("T")[0];
@@ -103,23 +127,8 @@ export function RecurringTransactionForm({
   }
 
   return (
-    <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-      <div className="flex rounded-lg border overflow-hidden">
-        {(["EXPENSE", "INCOME"] as const).map((t) => (
-          <button
-            key={t}
-            type="button"
-            onClick={() => setType(t)}
-            className={`flex-1 py-2 text-sm font-medium transition-colors ${
-              type === t
-                ? "bg-primary text-primary-foreground"
-                : "text-muted-foreground hover:text-foreground hover:bg-muted"
-            }`}
-          >
-            {t === "EXPENSE" ? "Despesa" : "Receita"}
-          </button>
-        ))}
-      </div>
+    <form onSubmit={handleSubmit} className="flex flex-1 flex-col gap-4">
+      <SegmentedControl label="Tipo" value={type} onChange={setType} options={TYPE_OPTIONS} />
 
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="rt-person">Pessoa</Label>
@@ -138,26 +147,7 @@ export function RecurringTransactionForm({
         </Select>
       </div>
 
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor="rt-amount">Valor mensal</Label>
-        <CurrencyInput id="rt-amount" value={amount} onChange={setAmount} required />
-      </div>
-
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor="rt-payment">Forma de Pagamento</Label>
-        <Select
-          id="rt-payment"
-          value={paymentMethod}
-          onChange={(e) => setPaymentMethod(e.target.value)}
-          required
-        >
-          {PAYMENT_METHODS.map((m) => (
-            <option key={m.value} value={m.value}>
-              {m.label}
-            </option>
-          ))}
-        </Select>
-      </div>
+      <AmountField label="Valor mensal" amount={amount} onAmountChange={setAmount} />
 
       <div className="flex flex-col gap-1.5">
         <Label>Data de início</Label>
@@ -178,6 +168,22 @@ export function RecurringTransactionForm({
       </div>
 
       <div className="flex flex-col gap-1.5">
+        <Label htmlFor="rt-payment">Forma de Pagamento</Label>
+        <Select
+          id="rt-payment"
+          value={paymentMethod}
+          onChange={(e) => setPaymentMethod(e.target.value)}
+          required
+        >
+          {PAYMENT_METHODS.map((m) => (
+            <option key={m.value} value={m.value}>
+              {m.label}
+            </option>
+          ))}
+        </Select>
+      </div>
+
+      <div className="flex flex-col gap-1.5">
         <Label>Categoria</Label>
         <CategoryCombobox categories={categories} value={categoryId} onChange={setCategoryId} />
       </div>
@@ -192,9 +198,7 @@ export function RecurringTransactionForm({
         />
       </div>
 
-      <Button type="submit" disabled={loading}>
-        {loading ? "Salvando…" : "Adicionar recorrente"}
-      </Button>
+      <FormFooter loading={loading} onCancel={onCancel} />
     </form>
   );
 }

@@ -14,7 +14,7 @@
   --secondary: 215 20% 94%;
   --secondary-foreground: 215 30% 12%;
   --muted: 215 15% 93%;
-  --muted-foreground: 215 15% 45%;
+  --muted-foreground: 215 14% 39%;
   --accent: 158 65% 88%;
   --accent-foreground: 158 80% 16%;
   --destructive: 0 84.2% 60.2%;
@@ -24,7 +24,33 @@
   --ring: 158 72% 28%;
   --radius: 0.5rem;
   --income: 158 72% 28%;
-  --expense: 0 84% 60%;
+  /* Expense amounts read in ink and carry a "−" sign; red is kept for errors/destructive. */
+  --expense: 215 30% 12%;
+  /* Second neutral layer: sidebar, segmented controls, inset strips. */
+  --surface-2: 147 18% 94%;
+  /* Pending/needs-attention state (Caixa de entrada, open bills). */
+  --warning: 39 100% 24%;
+  --warning-bg: 40 85% 92%;
+  /* Quiet bar fill for non-highlighted chart series. */
+  --chart-muted: 151 22% 83%;
+  /* Per-person series in household charts: one emerald ramp, a person keeps their shade. */
+  --person-1: 158 80% 22%;
+  --person-2: 158 52% 40%;
+  --person-3: 160 42% 58%;
+  --person-4: 168 30% 72%;
+  /* Charts: expenses read red, investments blue, so each metric has its own hue. */
+  --chart-expense: 0 72% 51%;
+  --person-expense-1: 0 74% 40%;
+  --person-expense-2: 0 72% 54%;
+  --person-expense-3: 0 72% 68%;
+  --person-expense-4: 0 60% 80%;
+  --chart-investment: 221 72% 50%;
+  --person-invest-1: 221 72% 38%;
+  --person-invest-2: 221 70% 54%;
+  --person-invest-3: 221 66% 70%;
+  --person-invest-4: 221 52% 82%;
+  /* "Sem pessoa" segment in per-person stacks: neutral, belongs to no hue. */
+  --chart-unassigned: 215 12% 78%;
   color-scheme: light;
 }
 
@@ -49,6 +75,26 @@
   --input: 215 20% 18%;
   --ring: 158 60% 40%;
   --income: 158 60% 40%;
+  --expense: 0 0% 96%;
+  --surface-2: 213 29% 6%;
+  --warning: 40 82% 68%;
+  --warning-bg: 41 41% 12%;
+  --chart-muted: 156 25% 22%;
+  --person-1: 158 60% 45%;
+  --person-2: 160 48% 62%;
+  --person-3: 158 45% 32%;
+  --person-4: 168 30% 78%;
+  --chart-expense: 0 72% 60%;
+  --person-expense-1: 0 76% 62%;
+  --person-expense-2: 0 80% 75%;
+  --person-expense-3: 0 55% 44%;
+  --person-expense-4: 0 45% 84%;
+  --chart-investment: 221 85% 66%;
+  --person-invest-1: 221 85% 66%;
+  --person-invest-2: 221 85% 79%;
+  --person-invest-3: 221 55% 46%;
+  --person-invest-4: 221 45% 88%;
+  --chart-unassigned: 215 12% 34%;
   color-scheme: dark;
 }
 
@@ -152,4 +198,54 @@ tr.row-hover:hover {
     transition-duration: 0.01ms;
     scroll-behavior: auto;
   }
+}
+
+/* Toasts (sonner, see ui/sonner.tsx): card surface, a thin stripe and a tinted icon chip in
+   the toast's colour. Prefixed with the toaster so these outrank sonner's injected styles. */
+[data-sonner-toaster] [data-sonner-toast].hl-toast {
+  --toast-accent: hsl(var(--muted-foreground));
+  gap: 12px;
+  padding: 12px 14px 12px 16px;
+  font-size: 14px;
+  box-shadow:
+    inset 3px 0 0 var(--toast-accent),
+    0 12px 32px -12px rgb(0 0 0 / 0.25),
+    0 2px 6px -2px rgb(0 0 0 / 0.08);
+}
+
+[data-sonner-toaster] [data-sonner-toast].hl-toast[data-type="success"] {
+  --toast-accent: hsl(var(--income));
+}
+
+[data-sonner-toaster] [data-sonner-toast].hl-toast[data-type="error"] {
+  --toast-accent: hsl(var(--destructive));
+}
+
+[data-sonner-toaster] [data-sonner-toast].hl-toast[data-type="warning"] {
+  --toast-accent: hsl(var(--warning));
+}
+
+[data-sonner-toaster] [data-sonner-toast].hl-toast[data-type="info"],
+[data-sonner-toaster] [data-sonner-toast].hl-toast[data-type="loading"] {
+  --toast-accent: hsl(var(--primary));
+}
+
+[data-sonner-toaster] [data-sonner-toast].hl-toast [data-icon] {
+  width: 28px;
+  height: 28px;
+  margin: 0;
+  justify-content: center;
+  border-radius: 9999px;
+  color: var(--toast-accent);
+  background: color-mix(in srgb, var(--toast-accent) 14%, transparent);
+}
+
+[data-sonner-toaster] [data-sonner-toast].hl-toast [data-title] {
+  font-weight: 500;
+  line-height: 1.35;
+}
+
+[data-sonner-toaster] [data-sonner-toast].hl-toast [data-description] {
+  color: hsl(var(--muted-foreground));
+  font-size: 12.5px;
 }

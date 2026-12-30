@@ -3,6 +3,7 @@
  */
 
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { toast } from "sonner";
 import { CreditCardRefundForm } from "@/components/credit-cards/CreditCardRefundForm";
 
 jest.mock("@/components/ui/month-picker", () => ({
@@ -69,32 +70,27 @@ describe("CreditCardRefundForm", () => {
     expect(screen.getByLabelText("Pessoa")).toHaveValue("");
   });
 
-  it("sends the bill the user picked for a VARIABLE card", async () => {
+  it("starts without a bill and refuses to save until one is picked", async () => {
     const fetchMock = jest.fn().mockResolvedValue({ ok: true, json: async () => ({}) });
     global.fetch = fetchMock;
-    const card = {
-      id: "card-1",
-      name: "C6",
-      closureType: "VARIABLE" as const,
-      fixedClosureDay: null,
-      fixedClosurePreviousMonth: false,
-      closureNextMonth: false,
-    };
     render(
       <CreditCardRefundForm
         people={people}
         categories={[]}
-        creditCards={[card]}
+        creditCards={[{ id: "card-1", name: "C6" }]}
         defaultCreditCardId="card-1"
         defaultPersonId="person-1"
         onSuccess={jest.fn()}
       />,
     );
 
-    const today = new Date().toISOString().slice(0, 7);
-    expect(screen.getByLabelText("Fatura (mês)")).toHaveValue(today);
-    fireEvent.change(screen.getByLabelText("Fatura (mês)"), { target: { value: "2026-12" } });
+    expect(screen.getByLabelText("Fatura (mês)")).toHaveValue("");
     fireEvent.change(screen.getByLabelText("Valor"), { target: { value: "10,00" } });
+    fireEvent.submit(screen.getByRole("button", { name: "Adicionar Estorno" }));
+    expect(toast.error).toHaveBeenCalledWith("Informe a fatura (mês).");
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByLabelText("Fatura (mês)"), { target: { value: "2026-12" } });
     fireEvent.submit(screen.getByRole("button", { name: "Adicionar Estorno" }));
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
@@ -102,5 +98,25 @@ describe("CreditCardRefundForm", () => {
       creditCardId: "card-1",
       billingMonth: "2026-12",
     });
+  });
+
+  it("suggests the bill from the card's closing day and lets it be changed", () => {
+    render(
+      <CreditCardRefundForm
+        people={people}
+        categories={[]}
+        creditCards={[{ id: "card-1", name: "BTG", closureDay: 1 }]}
+        defaultCreditCardId="card-1"
+        defaultPersonId="person-1"
+        onSuccess={jest.fn()}
+      />,
+    );
+
+    const today = new Date().toISOString().slice(0, 10);
+    const [y, m] = today.split("-").map(Number);
+    const next = `${m === 12 ? y + 1 : y}-${String(m === 12 ? 1 : m + 1).padStart(2, "0")}`;
+    expect(screen.getByLabelText("Fatura (mês)")).toHaveValue(next);
+    fireEvent.change(screen.getByLabelText("Fatura (mês)"), { target: { value: "2030-01" } });
+    expect(screen.getByLabelText("Fatura (mês)")).toHaveValue("2030-01");
   });
 });

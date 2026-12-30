@@ -3,10 +3,7 @@ export type Category = { id: string; name: string; parentId: string | null };
 export type CreditCard = {
   id: string;
   name: string;
-  closureType: "FIXED" | "VARIABLE";
-  fixedClosureDay: number | null;
-  fixedClosurePreviousMonth: boolean;
-  closureNextMonth: boolean;
+  closureDay: number | null;
 };
 
 export type Transaction = {
@@ -19,6 +16,8 @@ export type Transaction = {
   paymentMethod: string;
   categoryId?: string | null;
   source?: string | null;
+  /** A projection of a recurring rule, not a stored transaction. */
+  isRecurring?: boolean;
 };
 
 export type Installment = {

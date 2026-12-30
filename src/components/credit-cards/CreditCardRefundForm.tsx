@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { MonthPicker } from "@/components/ui/month-picker";
 import { Select } from "@/components/ui/select";
+import { SheetFooter } from "@/components/ui/sheet";
 import { parseCurrencyBR } from "@/lib/utils";
 import { type CreditCard, useBillingMonth } from "../transactions/unifiedTransactionForm/billing";
 
@@ -23,6 +24,8 @@ type Props = {
   defaultCreditCardId?: string;
   defaultPersonId?: string;
   onSuccess: () => void;
+  /** Inside a Sheet: pins Cancelar and the submit button to its footer. */
+  onCancel?: () => void;
 };
 
 export function CreditCardRefundForm({
@@ -32,6 +35,7 @@ export function CreditCardRefundForm({
   defaultCreditCardId = "",
   defaultPersonId = "",
   onSuccess,
+  onCancel,
 }: Props) {
   const today = new Date().toISOString().split("T")[0];
   const [personId, setPersonId] = useState(defaultPersonId);
@@ -48,6 +52,10 @@ export function CreditCardRefundForm({
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (!billingMonth) {
+      toast.error("Informe a fatura (mês).");
+      return;
+    }
     setLoading(true);
 
     const res = await fetch("/api/credit-card-refunds", {
@@ -78,7 +86,7 @@ export function CreditCardRefundForm({
   }
 
   return (
-    <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+    <form onSubmit={handleSubmit} className="flex flex-1 flex-col gap-4">
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="r-person">Pessoa</Label>
         <Select
@@ -128,7 +136,12 @@ export function CreditCardRefundForm({
 
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="r-billing-month">Fatura (mês)</Label>
-        <MonthPicker id="r-billing-month" value={billingMonth} onChange={setBillingMonth} />
+        <MonthPicker
+          id="r-billing-month"
+          value={billingMonth}
+          onChange={setBillingMonth}
+          placeholder="Selecione a fatura"
+        />
       </div>
 
       <div className="flex flex-col gap-1.5">
@@ -146,9 +159,26 @@ export function CreditCardRefundForm({
         />
       </div>
 
-      <Button type="submit" disabled={loading}>
-        {loading ? "Adicionando…" : "Adicionar Estorno"}
-      </Button>
+      {onCancel ? (
+        <SheetFooter>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={onCancel}
+            className="hidden sm:inline-flex"
+          >
+            Cancelar
+          </Button>
+          <span className="hidden flex-1 sm:block" />
+          <Button type="submit" disabled={loading} className="h-11 flex-1 sm:h-9 sm:flex-none">
+            {loading ? "Adicionando…" : "Adicionar Estorno"}
+          </Button>
+        </SheetFooter>
+      ) : (
+        <Button type="submit" disabled={loading}>
+          {loading ? "Adicionando…" : "Adicionar Estorno"}
+        </Button>
+      )}
     </form>
   );
 }

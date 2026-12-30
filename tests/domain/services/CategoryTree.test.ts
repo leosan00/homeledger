@@ -1,5 +1,6 @@
 import {
   canDeleteCategory,
+  descendantIds,
   isLeafCategory,
   validateExpenseCategory,
   validateInvestmentCategory,
@@ -114,5 +115,27 @@ describe("Category-Expense integration", () => {
         "Investment must use the most specific category",
       );
     });
+  });
+});
+
+describe("descendantIds", () => {
+  const at = new Date();
+  const c = (id: string, parentId: string | null) => ({
+    id,
+    name: id,
+    parentId,
+    level: 0,
+    householdId: "default",
+    createdAt: at,
+  });
+
+  it("returns the category and every descendant at any depth", () => {
+    const all = [c("a", null), c("b", "a"), c("c", "b"), c("d", null)];
+    expect(descendantIds("a", all).sort()).toEqual(["a", "b", "c"]);
+  });
+
+  it("does not loop on a cycle", () => {
+    const all = [c("a", "b"), c("b", "a")];
+    expect(descendantIds("a", all).sort()).toEqual(["a", "b"]);
   });
 });

@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { CategoryCombobox } from "@/components/ui/category-combobox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { SheetFooter } from "@/components/ui/sheet";
 
 type Category = {
   id: string;
@@ -18,9 +19,10 @@ type Props = {
   categories: Category[];
   defaultParentId?: string;
   onSuccess?: () => void;
+  onCancel?: () => void;
 };
 
-export function CategoryForm({ categories, defaultParentId, onSuccess }: Props) {
+export function CategoryForm({ categories, defaultParentId, onSuccess, onCancel }: Props) {
   const router = useRouter();
   const [name, setName] = useState("");
   const [parentId, setParentId] = useState(defaultParentId ?? "");
@@ -56,7 +58,7 @@ export function CategoryForm({ categories, defaultParentId, onSuccess }: Props) 
   }
 
   return (
-    <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+    <form onSubmit={handleSubmit} className="flex flex-1 flex-col gap-4">
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="category-name">Nome</Label>
         <Input
@@ -68,19 +70,37 @@ export function CategoryForm({ categories, defaultParentId, onSuccess }: Props) 
         />
       </div>
       <div className="flex flex-col gap-1.5">
-        <Label>Categoria pai</Label>
+        <Label>Grupo</Label>
         <CategoryCombobox
           categories={sorted}
           value={parentId}
           onChange={setParentId}
-          placeholder="Nenhuma (raiz)"
+          placeholder="Nenhum (novo grupo)"
         />
       </div>
-      <div className="flex justify-end gap-2 pt-1">
-        <Button type="submit" disabled={loading}>
-          {loading ? "Adicionando…" : "Adicionar Categoria"}
+      <p className="text-xs text-muted-foreground">
+        Sem grupo, ela vira um grupo novo. Lançamentos só usam subcategorias.
+      </p>
+      <SheetFooter>
+        {onCancel && (
+          <Button
+            type="button"
+            variant="outline"
+            onClick={onCancel}
+            disabled={loading}
+            className="hidden sm:ml-auto sm:inline-flex"
+          >
+            Cancelar
+          </Button>
+        )}
+        <Button
+          type="submit"
+          disabled={loading}
+          className={onCancel ? "flex-1 sm:flex-none" : "flex-1 sm:ml-auto sm:flex-none"}
+        >
+          {loading ? "Adicionando…" : "Adicionar categoria"}
         </Button>
-      </div>
+      </SheetFooter>
     </form>
   );
 }

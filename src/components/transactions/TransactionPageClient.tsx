@@ -1,23 +1,20 @@
 "use client";
 
-import { ListPlus, Plus, TrendingDown, TrendingUp, Wallet } from "lucide-react";
-import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
-import { usePrivacy } from "@/components/layout/PrivacyProvider";
-import { InstallmentTable } from "@/components/monthly-view/InstallmentTable";
+import { useEffect, useMemo, useState } from "react";
 import { MonthNav } from "@/components/monthly-view/MonthNav";
-import { SummaryCard } from "@/components/monthly-view/SummaryCard";
-import { TransactionTable } from "@/components/monthly-view/TransactionTable";
-import { Button } from "@/components/ui/button";
-import { CategoryCombobox } from "@/components/ui/category-combobox";
-import { DatePicker } from "@/components/ui/date-picker";
-import { Dialog } from "@/components/ui/dialog";
-import { FilterGroup } from "@/components/ui/filter-group";
-import { Input } from "@/components/ui/input";
-import { Select } from "@/components/ui/select";
-import { maskCurrency } from "@/lib/maskCurrency";
+import { Sheet } from "@/components/ui/sheet";
+import { usePendingCount } from "@/hooks/usePendingCount";
 import { EditRecurringDialog } from "./EditRecurringDialog";
-import { InvestmentForm } from "./InvestmentForm";
+import { buildFacetOptions } from "./ledger/facetOptions";
+import { LedgerList } from "./ledger/LedgerList";
+import {
+  MobileTypeChips,
+  SearchField,
+  TransactionFiltersBar,
+} from "./ledger/TransactionFiltersBar";
+import { MobileMonthNav, MonthSummary, TransactionsHeader } from "./ledger/TransactionsHeader";
+import { type LedgerRow, ledgerTotals, toLedgerRows } from "./ledgerRows";
+import { NewTransactionSheet } from "./NewTransactionSheet";
 import { RecurringTransactionForm } from "./RecurringTransactionForm";
 import {
   EditInstallmentDialog,
@@ -25,7 +22,8 @@ import {
   EditTransactionDialog,
 } from "./TransactionEditDialogs";
 import type { Category, CreditCard, Installment, Person, Transaction } from "./types";
-import { UnifiedTransactionForm } from "./UnifiedTransactionForm";
+import { useLedgerActions } from "./useLedgerActions";
+import { useLedgerList } from "./useLedgerList";
 
 type Props = {
   year: number;
@@ -36,364 +34,210 @@ type Props = {
   creditCards: CreditCard[];
   transactions: Transaction[];
   installments: Installment[];
+  openNewTransaction?: boolean;
 };
 
-const PAYMENT_LABELS: Record<string, string> = {
-  CASH: "Dinheiro",
-  DEBIT_CARD: "Débito",
-  CREDIT_CARD: "Crédito",
-  PIX: "PIX",
-  BANK_TRANSFER: "Transferência",
-  BOLETO: "Boleto",
-  ACCOUNT_DEBIT: "Déb. Conta",
-};
+type Editing =
+  | { kind: "transaction"; t: Transaction }
+  | { kind: "recurring"; t: Transaction }
+  | { kind: "installment"; i: Installment }
+  | { kind: "purchase"; i: Installment }
+  | null;
 
-function computeHasActiveFilters(filters: {
-  search: string;
-  categoryFilter: string;
-  paymentFilter: string;
-  statusFilter: string;
-  dateFrom: string;
-  amountMin: string;
-}): boolean {
+export function TransactionPageClient(props: Props) {
+  const { year, month, people, currentPersonId = "", categories, creditCards } = props;
+  const [newOpen, setNewOpen] = useState(props.openNewTransaction ?? false);
+  // Reopen when "+" is tapped while already on this page (no remount).
+  useEffect(() => {
+    if (props.openNewTransaction) setNewOpen(true);
+  }, [props.openNewTransaction]);
+  const [recurringOpen, setRecurringOpen] = useState(false);
+  const [editing, setEditing] = useState<Editing>(null);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const pendingCount = usePendingCount("transactions");
+
+  const rows = useMemo(
+    () =>
+      toLedgerRows({
+        transactions: props.transactions,
+        installments: props.installments,
+        categories,
+        creditCards,
+      }),
+    [props.transactions, props.installments, categories, creditCards],
+  );
+  const totals = ledgerTotals(rows);
+  const list = useLedgerList(rows);
+  const { actionsFor, busyKey } = useLedgerActions({
+    onEdit: (t) => setEditing({ kind: "transaction", t }),
+    onEditRecurring: (t) => setEditing({ kind: "recurring", t }),
+    onEditInstallment: (i) => setEditing({ kind: "installment", i }),
+    onEditPurchase: (i) => setEditing({ kind: "purchase", i }),
+  });
+  const byPersonId = new Map(people.map((p) => [p.id, p.name]));
+  const shared = { people, categories, creditCards };
+
   return (
-    filters.search !== "" ||
-    filters.categoryFilter !== "" ||
-    filters.paymentFilter !== "" ||
-    filters.statusFilter !== "" ||
-    filters.dateFrom !== "" ||
-    filters.amountMin !== ""
+    <div className="flex flex-col gap-3.5 lg:gap-5">
+      <TransactionsHeader
+        onNew={() => setNewOpen(true)}
+        onNewRecurring={() => setRecurringOpen(true)}
+        onToggleSearch={() => setSearchOpen((o) => !o)}
+      />
+      <MobileMonthNav year={year} month={month} count={rows.length} />
+      <MonthSummary totals={totals} />
+
+      <ListFilters
+        list={list}
+        rows={rows}
+        year={year}
+        month={month}
+        people={people}
+        currentPersonId={currentPersonId}
+        searchOpen={searchOpen}
+        pendingCount={pendingCount}
+      />
+
+      <LedgerList
+        {...list}
+        rows={list.pageRows}
+        onSort={list.pickSort}
+        totalCount={rows.length}
+        onClearFilters={list.clearFilters}
+        personName={(id) => (id ? (byPersonId.get(id) ?? "—") : "—")}
+        actionsFor={actionsFor}
+        busyKey={busyKey}
+      />
+
+      <TransactionSheets
+        newOpen={newOpen}
+        onCloseNew={() => setNewOpen(false)}
+        recurringOpen={recurringOpen}
+        onCloseRecurring={() => setRecurringOpen(false)}
+        editing={editing}
+        onCloseEditing={() => setEditing(null)}
+        currentPersonId={currentPersonId}
+        {...shared}
+      />
+    </div>
   );
 }
 
-export function TransactionPageClient({
-  year,
-  month,
-  people,
-  currentPersonId = "",
-  categories,
-  creditCards,
-  transactions,
-  installments,
-}: Props) {
-  const router = useRouter();
-  const { hidden } = usePrivacy();
-  const [dialogOpen, setDialogOpen] = useState(false);
-  const [recurringDialogOpen, setRecurringDialogOpen] = useState(false);
-  const [investmentDialogOpen, setInvestmentDialogOpen] = useState(false);
-  const [editingTransaction, setEditingTransaction] = useState<Transaction | null>(null);
-  const [editingRecurring, setEditingRecurring] = useState<Transaction | null>(null);
-  const [editingInstallment, setEditingInstallment] = useState<Installment | null>(null);
-  const [editingPurchase, setEditingPurchase] = useState<Installment | null>(null);
-
-  // Shared filters (affect both tables)
-  const [dateFrom, setDateFrom] = useState("");
-  const [amountMin, setAmountMin] = useState("");
-
-  // Transaction-only filters
-  const [search, setSearch] = useState("");
-  const [categoryFilter, setCategoryFilter] = useState("");
-  const [paymentFilter, setPaymentFilter] = useState("");
-
-  // Installment-only filters
-  const [statusFilter, setStatusFilter] = useState("");
-
-  const hasActiveFilters = computeHasActiveFilters({
-    search,
-    categoryFilter,
-    paymentFilter,
-    statusFilter,
-    dateFrom,
-    amountMin,
-  });
-
-  function clearAllFilters() {
-    setSearch("");
-    setCategoryFilter("");
-    setPaymentFilter("");
-    setStatusFilter("");
-    setDateFrom("");
-    setAmountMin("");
-  }
-
-  const paymentMethods = useMemo(() => {
-    const seen = new Set<string>();
-    for (const t of transactions) if (t.paymentMethod) seen.add(t.paymentMethod);
-    return Array.from(seen);
-  }, [transactions]);
-
-  const usedParentCategories = useMemo(() => {
-    const seen = new Map<string, string>();
-    for (const t of transactions) {
-      if (!t.categoryId) continue;
-      const cat = categories.find((c) => c.id === t.categoryId);
-      if (!cat) continue;
-      const parentId = cat.parentId ?? cat.id;
-      if (!seen.has(parentId)) {
-        const parent = categories.find((c) => c.id === parentId);
-        seen.set(parentId, parent?.name ?? cat.name);
-      }
-    }
-    return Array.from(seen.entries()).map(([id, name]) => ({ id, name, parentId: null }));
-  }, [transactions, categories]);
-
-  const transactionFilters = { search, categoryFilter, paymentFilter, dateFrom, amountMin };
-  const installmentFilters = { statusFilter, dateFrom, amountMin };
-
-  const hasInstallments = installments.length > 0;
-
-  const combinedIncome = transactions
-    .filter((t) => t.type === "INCOME")
-    .reduce((s, t) => s + t.amount, 0);
-  const combinedExpenses =
-    transactions.filter((t) => t.type === "EXPENSE").reduce((s, t) => s + t.amount, 0) +
-    installments.reduce((s, i) => s + i.amount, 0);
-  const combinedBalance = combinedIncome - combinedExpenses;
-
-  function fmtCurrency(amount: number) {
-    return maskCurrency(
-      amount.toLocaleString("pt-BR", { style: "currency", currency: "BRL" }),
-      hidden,
-    );
-  }
-
+function TransactionSheets({
+  newOpen,
+  onCloseNew,
+  recurringOpen,
+  onCloseRecurring,
+  editing,
+  onCloseEditing,
+  currentPersonId,
+  ...shared
+}: {
+  newOpen: boolean;
+  onCloseNew: () => void;
+  recurringOpen: boolean;
+  onCloseRecurring: () => void;
+  editing: Editing;
+  onCloseEditing: () => void;
+  currentPersonId: string;
+  people: Person[];
+  categories: Category[];
+  creditCards: CreditCard[];
+}) {
+  const { people, categories, creditCards } = shared;
   return (
-    <div className="flex flex-col gap-6">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <MonthNav year={year} month={month} basePath="/transactions" />
-        <div className="flex flex-wrap gap-2">
-          <Button
-            variant="outline"
-            onClick={() => setRecurringDialogOpen(true)}
-            className="gap-1.5"
-          >
-            <Plus className="w-4 h-4" />
-            Recorrente
-          </Button>
-          <Button
-            variant="outline"
-            onClick={() => setInvestmentDialogOpen(true)}
-            className="gap-1.5"
-          >
-            <Plus className="w-4 h-4" />
-            Investimento
-          </Button>
-          <Button
-            variant="outline"
-            onClick={() => router.push("/transactions/bulk-add")}
-            className="gap-1.5"
-          >
-            <ListPlus className="w-4 h-4" />
-            Adicionar em Lote
-          </Button>
-          <Button onClick={() => setDialogOpen(true)} className="gap-1.5">
-            <Plus className="w-4 h-4" />
-            Adicionar Transação
-          </Button>
-        </div>
-      </div>
-
-      <Dialog
-        open={recurringDialogOpen}
-        onClose={() => setRecurringDialogOpen(false)}
-        title="Adicionar Transação Recorrente"
-      >
+    <>
+      <NewTransactionSheet
+        open={newOpen}
+        onClose={onCloseNew}
+        defaultPersonId={currentPersonId}
+        {...shared}
+      />
+      <Sheet open={recurringOpen} onClose={onCloseRecurring} title="Nova transação recorrente">
         <RecurringTransactionForm
           people={people}
           categories={categories}
           defaultPersonId={currentPersonId}
-          onSuccess={() => setRecurringDialogOpen(false)}
+          onSuccess={onCloseRecurring}
+          onCancel={onCloseRecurring}
         />
-      </Dialog>
-
-      <Dialog
-        open={investmentDialogOpen}
-        onClose={() => setInvestmentDialogOpen(false)}
-        title="Adicionar Investimento"
-      >
-        <InvestmentForm
-          people={people}
-          categories={categories}
-          defaultPersonId={currentPersonId}
-          onSuccess={() => setInvestmentDialogOpen(false)}
-        />
-      </Dialog>
-
-      <Dialog open={dialogOpen} onClose={() => setDialogOpen(false)} title="Adicionar Transação">
-        <UnifiedTransactionForm
-          people={people}
-          categories={categories}
-          creditCards={creditCards}
-          defaultPersonId={currentPersonId}
-          onSuccess={() => setDialogOpen(false)}
-        />
-      </Dialog>
-
-      <EditRecurringDialog
-        transaction={editingRecurring}
-        people={people}
-        categories={categories}
-        onClose={() => setEditingRecurring(null)}
-      />
-
+      </Sheet>
       <EditTransactionDialog
-        transaction={editingTransaction}
+        transaction={editing?.kind === "transaction" ? editing.t : null}
+        onClose={onCloseEditing}
+        {...shared}
+      />
+      <EditRecurringDialog
+        transaction={editing?.kind === "recurring" ? editing.t : null}
         people={people}
         categories={categories}
-        creditCards={creditCards}
-        onClose={() => setEditingTransaction(null)}
+        onClose={onCloseEditing}
       />
-
       <EditInstallmentDialog
-        installment={editingInstallment}
+        installment={editing?.kind === "installment" ? editing.i : null}
         people={people}
         creditCards={creditCards}
-        onClose={() => setEditingInstallment(null)}
+        onClose={onCloseEditing}
       />
-
       <EditPurchaseDialog
-        purchase={editingPurchase}
-        people={people}
-        categories={categories}
-        creditCards={creditCards}
-        onClose={() => setEditingPurchase(null)}
+        purchase={editing?.kind === "purchase" ? editing.i : null}
+        onClose={onCloseEditing}
+        {...shared}
       />
+    </>
+  );
+}
 
-      {/* Unified filters */}
-      <FilterGroup hasActiveFilters={hasActiveFilters} onClear={clearAllFilters}>
-        <FilterGroup.Section label="Transações">
-          <Input
-            placeholder="Buscar descrição..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="h-8 w-48 text-sm"
+function ListFilters({
+  list,
+  rows,
+  year,
+  month,
+  people,
+  currentPersonId,
+  searchOpen,
+  pendingCount,
+}: {
+  list: ReturnType<typeof useLedgerList>;
+  rows: LedgerRow[];
+  year: number;
+  month: number;
+  people: Person[];
+  currentPersonId: string;
+  searchOpen: boolean;
+  pendingCount: number;
+}) {
+  return (
+    <>
+      <div className="flex flex-col gap-3.5 lg:hidden">
+        {(searchOpen || list.filters.search) && (
+          <SearchField
+            autoFocus
+            value={list.filters.search}
+            onChange={(v) => list.setFilter("search", v)}
           />
-          {usedParentCategories.length > 0 && (
-            <CategoryCombobox
-              categories={usedParentCategories}
-              value={categoryFilter}
-              onChange={setCategoryFilter}
-              placeholder="Todas categorias"
-              className="h-8 w-44 text-sm"
-            />
-          )}
-          {paymentMethods.length > 0 && (
-            <Select
-              value={paymentFilter}
-              onChange={(e) => setPaymentFilter(e.target.value)}
-              className="h-8 w-40 text-sm"
-            >
-              <option value="">Todos métodos</option>
-              {paymentMethods.map((pm) => (
-                <option key={pm} value={pm}>
-                  {PAYMENT_LABELS[pm] ?? pm}
-                </option>
-              ))}
-            </Select>
-          )}
-        </FilterGroup.Section>
-
-        {hasInstallments && (
-          <FilterGroup.Section label="Parcelas">
-            <Select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              className="h-8 w-40 text-sm"
-            >
-              <option value="">Todos status</option>
-              <option value="pending">Pendente</option>
-              <option value="paid">Pago</option>
-            </Select>
-          </FilterGroup.Section>
         )}
-
-        <FilterGroup.Section label="Ambos">
-          <DatePicker
-            value={dateFrom}
-            onChange={setDateFrom}
-            placeholder="Data"
-            className="h-8 w-36 text-sm"
-          />
-          <Input
-            type="number"
-            placeholder="Valor mín"
-            value={amountMin}
-            onChange={(e) => setAmountMin(e.target.value)}
-            className="h-8 w-28 text-sm"
-            min={0}
-          />
-        </FilterGroup.Section>
-      </FilterGroup>
-
-      <div className="flex flex-col gap-4">
-        <h2 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide">
-          Resumo do mês
-        </h2>
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-          <SummaryCard
-            icon={TrendingUp}
-            label="Receitas"
-            value={combinedIncome > 0 ? `+${fmtCurrency(combinedIncome)}` : fmtCurrency(0)}
-            colorClass="text-green-600"
-          />
-          <SummaryCard
-            icon={TrendingDown}
-            label="Despesas"
-            value={`-${fmtCurrency(combinedExpenses)}`}
-            colorClass="text-red-600"
-          />
-          <SummaryCard
-            icon={Wallet}
-            label="Saldo"
-            value={`${combinedBalance >= 0 ? "+" : "-"}${fmtCurrency(Math.abs(combinedBalance))}`}
-            colorClass={combinedBalance >= 0 ? "text-green-700" : "text-red-700"}
-          />
-        </div>
+        <MobileTypeChips
+          filters={list.filters}
+          setFilter={list.setFilter}
+          pendingCount={pendingCount}
+        />
       </div>
-
-      <div className="flex flex-col gap-8">
-        <div className="flex flex-col gap-4">
-          <h2 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide">
-            Transações
-            {transactions.length > 0 && (
-              <span className="ml-2 text-xs font-medium bg-muted text-muted-foreground rounded-full px-1.5 py-0.5">
-                {transactions.length}
-              </span>
-            )}
-          </h2>
-          <TransactionTable
-            transactions={transactions}
-            people={people}
-            categories={categories}
-            filters={transactionFilters}
-            onEdit={(t) => setEditingTransaction(t)}
-            onEditRecurring={(t) => setEditingRecurring(t)}
-          />
-        </div>
-
-        {hasInstallments && (
-          <div className="flex flex-col gap-4">
-            <h2 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide">
-              Parcelas
-              <span className="ml-2 text-xs font-medium bg-muted text-muted-foreground rounded-full px-1.5 py-0.5">
-                {installments.length}
-              </span>
-            </h2>
-            <InstallmentTable
-              installments={[...installments].sort((a, b) => {
-                const da = new Date(a.purchaseDate ?? 0).getTime();
-                const db = new Date(b.purchaseDate ?? 0).getTime();
-                return db - da;
-              })}
-              people={people}
-              creditCards={creditCards}
-              filters={installmentFilters}
-              onEditInstallment={(inst) => setEditingInstallment(inst)}
-              onEditPurchase={(inst) => setEditingPurchase(inst)}
+      <div className="hidden lg:block">
+        <TransactionFiltersBar
+          monthNav={
+            <MonthNav
+              year={year}
+              month={month}
+              basePath="/transactions"
+              labelClassName="min-w-32 select-none px-1.5 text-center text-sm font-medium"
             />
-          </div>
-        )}
+          }
+          filters={list.filters}
+          setFilter={list.setFilter}
+          facets={buildFacetOptions(rows, people, currentPersonId)}
+        />
       </div>
-    </div>
+    </>
   );
 }

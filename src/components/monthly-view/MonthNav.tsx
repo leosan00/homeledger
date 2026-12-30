@@ -24,9 +24,23 @@ type Props = {
   month: number;
   basePath?: string;
   paramPrefix?: string;
+  /** Overrides the month label's style (the dashboard shows it as a heading-sized label). */
+  labelClassName?: string;
+  /** Another year param kept equal to this nav's year (the dashboard's `annualYear`). */
+  linkedYearParam?: string;
+  /** Small line under the month name (the Transações page shows the entry count on phones). */
+  subtitle?: string;
 };
 
-export function MonthNav({ year, month, basePath = "/dashboard", paramPrefix = "" }: Props) {
+export function MonthNav({
+  year,
+  month,
+  basePath = "/dashboard",
+  paramPrefix = "",
+  labelClassName = "font-semibold text-sm w-36 text-center select-none",
+  linkedYearParam,
+  subtitle,
+}: Props) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
 
@@ -37,6 +51,7 @@ export function MonthNav({ year, month, basePath = "/dashboard", paramPrefix = "
     const params = new URLSearchParams(window.location.search);
     params.set(yearKey, String(newYear));
     params.set(monthKey, String(newMonth));
+    if (linkedYearParam) params.set(linkedYearParam, String(newYear));
     startTransition(() => {
       router.push(`${basePath}?${params.toString()}`, { scroll: false });
     });
@@ -61,19 +76,24 @@ export function MonthNav({ year, month, basePath = "/dashboard", paramPrefix = "
         type="button"
         onClick={prev}
         disabled={isPending}
-        className="p-3.5 rounded-md hover:bg-muted transition-colors text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none"
+        className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-border bg-card text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none sm:h-8 sm:w-8 sm:rounded-lg"
         aria-label="Mês anterior"
       >
         <ChevronLeft className="w-4 h-4" />
       </button>
-      <span className="font-semibold text-sm w-36 text-center select-none">
+      <span className={labelClassName}>
         {MONTH_NAMES[month - 1]} {year}
+        {subtitle && (
+          <span className="block text-xs font-normal text-muted-foreground tabular-nums">
+            {subtitle}
+          </span>
+        )}
       </span>
       <button
         type="button"
         onClick={next}
         disabled={isPending}
-        className="p-3.5 rounded-md hover:bg-muted transition-colors text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none"
+        className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-border bg-card text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none sm:h-8 sm:w-8 sm:rounded-lg"
         aria-label="Próximo mês"
       >
         <ChevronRight className="w-4 h-4" />

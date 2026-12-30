@@ -2,11 +2,10 @@
  * @jest-environment jsdom
  */
 
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { toast } from "sonner";
-import { submitPurchase } from "@/components/credit-cards/bulk-add/submitPurchase";
-import type { PurchaseRow } from "@/components/credit-cards/bulk-add/types";
 import { BulkAddClient } from "@/components/transactions/bulk-add/BulkAddClient";
+import { submitPurchase } from "@/components/transactions/bulk-add/submitPurchase";
 import { submitRow } from "@/components/transactions/bulk-add/submitRow";
 
 const push = jest.fn();
@@ -15,500 +14,204 @@ const refresh = jest.fn();
 jest.mock("next/navigation", () => ({
   useRouter: () => ({ push, refresh }),
 }));
-
-jest.mock("sonner", () => ({
-  toast: { success: jest.fn(), error: jest.fn() },
-}));
-
-jest.mock("@/components/transactions/bulk-add/submitRow", () => ({
-  submitRow: jest.fn(),
-}));
-
-jest.mock("@/components/credit-cards/bulk-add/submitPurchase", () => ({
+jest.mock("sonner", () => ({ toast: { success: jest.fn(), error: jest.fn() } }));
+jest.mock("@/components/transactions/bulk-add/submitRow", () => ({ submitRow: jest.fn() }));
+jest.mock("@/components/transactions/bulk-add/submitPurchase", () => ({
   submitPurchase: jest.fn(),
 }));
 
-jest.mock("@/components/transactions/bulk-add/BulkAddRow", () => ({
-  ...jest.requireActual("@/components/transactions/bulk-add/BulkAddRow"),
-  BulkAddRow: ({
-    row,
-    onChange,
-    onRemove,
-    disabled,
-  }: {
-    row: { status: string; error?: string };
-    onChange: (patch: { amount: string }) => void;
-    onRemove: () => void;
-    disabled?: boolean;
-  }) => (
-    <div data-testid="row" data-status={row.status} data-disabled={String(Boolean(disabled))}>
-      {row.error && <span>{row.error}</span>}
-      <button type="button" onClick={() => onChange({ amount: "10,00" })} disabled={disabled}>
-        Editar valor
-      </button>
-      <button type="button" onClick={onRemove} disabled={disabled}>
-        Remover linha
-      </button>
-    </div>
+// Popover-based pickers need a real browser; everything else on the page is real.
+jest.mock("@/components/ui/category-combobox", () => ({ CategoryCombobox: () => null }));
+jest.mock("@/components/ui/date-picker", () => ({ DatePicker: () => null }));
+jest.mock("@/components/ui/month-picker", () => ({
+  MonthPicker: ({ ariaLabel, onChange }: { ariaLabel: string; onChange: (v: string) => void }) => (
+    <button type="button" aria-label={ariaLabel} onClick={() => onChange("2026-12")}>
+      {ariaLabel}
+    </button>
   ),
 }));
-
-jest.mock("@/components/credit-cards/bulk-add/CardCombobox", () => ({
-  CardCombobox: ({
-    cards,
+jest.mock("@/components/ui/currency-input", () => ({
+  CurrencyInput: ({
     value,
     onChange,
     disabled,
+    "aria-label": ariaLabel,
   }: {
-    cards: { id: string; name: string }[];
     value: string;
-    onChange: (id: string) => void;
+    onChange: (v: string) => void;
     disabled?: boolean;
+    "aria-label"?: string;
   }) => (
-    <select
-      aria-label="Cartão"
+    <input
+      aria-label={ariaLabel}
       value={value}
-      onChange={(e) => onChange(e.target.value)}
       disabled={disabled}
-    >
-      <option value="">Selecione</option>
-      {cards.map((c) => (
-        <option key={c.id} value={c.id}>
-          {c.name}
-        </option>
-      ))}
-    </select>
-  ),
-}));
-
-jest.mock("@/components/credit-cards/bulk-add/CardSection", () => ({
-  CardSection: ({
-    card,
-    rows,
-    billingMonth,
-    personId,
-    onPersonChange,
-    onBillingMonthChange,
-    onAddRow,
-    onEditRow,
-    onRemoveRow,
-    onDuplicateRow,
-    onRemoveSection,
-    disabled,
-  }: {
-    card: { id: string; name: string };
-    rows: PurchaseRow[];
-    billingMonth: string;
-    personId: string;
-    onPersonChange: (id: string) => void;
-    onBillingMonthChange: (value: string) => void;
-    onAddRow: () => void;
-    onEditRow: (rowId: string, patch: Partial<PurchaseRow>) => void;
-    onRemoveRow: (rowId: string) => void;
-    onDuplicateRow: (rowId: string) => void;
-    onRemoveSection: () => void;
-    disabled?: boolean;
-  }) => (
-    <div data-testid="section" data-card-id={card.id}>
-      <span>{card.name}</span>
-      <input
-        aria-label={`Pessoa de ${card.name}`}
-        value={personId}
-        onChange={(e) => onPersonChange(e.target.value)}
-      />
-      <input
-        aria-label={`Fatura de ${card.name}`}
-        value={billingMonth}
-        onChange={(e) => onBillingMonthChange(e.target.value)}
-      />
-      {rows.map((row) => (
-        <div
-          key={row.rowId}
-          data-testid="purchase"
-          data-status={row.status}
-          data-description={row.description}
-          data-installments={row.numberOfInstallments}
-          data-amount={row.amount}
-        >
-          {row.error && <span>{row.error}</span>}
-          <button
-            type="button"
-            onClick={() =>
-              onEditRow(row.rowId, {
-                amount: "10,00",
-                description: "Mercado",
-                numberOfInstallments: "6",
-              })
-            }
-            disabled={disabled}
-          >
-            Editar valor de {card.name}
-          </button>
-          <button
-            type="button"
-            onClick={() => onEditRow(row.rowId, { billingMonth: "2026-12" })}
-            disabled={disabled}
-          >
-            Outra fatura em {card.name}
-          </button>
-          <button type="button" onClick={() => onDuplicateRow(row.rowId)} disabled={disabled}>
-            Copiar compra de {card.name}
-          </button>
-          <button type="button" onClick={() => onRemoveRow(row.rowId)} disabled={disabled}>
-            Remover compra de {card.name}
-          </button>
-        </div>
-      ))}
-      <button type="button" onClick={onAddRow} disabled={disabled}>
-        Adicionar compra a {card.name}
-      </button>
-      <button type="button" onClick={onRemoveSection} disabled={disabled}>
-        Remover {card.name}
-      </button>
-    </div>
+      onChange={(e) => onChange(e.target.value)}
+    />
   ),
 }));
 
 const mockedSubmitRow = jest.mocked(submitRow);
 const mockedSubmitPurchase = jest.mocked(submitPurchase);
 
-const people = [{ id: "person-1", name: "Felipe" }];
+const people = [
+  { id: "person-1", name: "Felipe" },
+  { id: "person-2", name: "Ana" },
+];
 const creditCards = [
-  { id: "card-1", name: "Nubank", closureType: "FIXED" as const },
-  { id: "card-2", name: "Itaú", closureType: "VARIABLE" as const },
+  { id: "card-1", name: "Nubank", closureDay: 10 },
+  { id: "card-2", name: "Itaú", closureDay: null },
 ];
 
-function renderClient(defaultPersonId = "person-1") {
+function renderClient() {
   return render(
     <BulkAddClient
       people={people}
       categories={[]}
       creditCards={creditCards}
-      defaultPersonId={defaultPersonId}
+      defaultPersonId="person-1"
     />,
   );
 }
 
-function addCardSection(name: string) {
-  const id = creditCards.find((c) => c.name === name)?.id ?? "";
-  fireEvent.change(screen.getByLabelText("Cartão"), { target: { value: id } });
-  fireEvent.click(screen.getByRole("button", { name: "Adicionar cartão" }));
+const rows = () => screen.getAllByTestId("bulk-add-row");
+const inRow = (i: number) => within(rows()[i]);
+
+function typeAmount(i: number, value: string) {
+  const field = inRow(i).queryByLabelText("Valor") ?? inRow(i).getByLabelText("Valor total");
+  fireEvent.change(field, { target: { value } });
 }
 
-function submitAll() {
-  fireEvent.click(screen.getByRole("button", { name: "Enviar tudo" }));
+function save() {
+  fireEvent.click(screen.getByRole("button", { name: /^Salvar \d/ }));
 }
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  mockedSubmitRow.mockResolvedValue({ isDuplicate: false });
+  mockedSubmitPurchase.mockResolvedValue({ isDuplicate: false });
+});
 
 describe("BulkAddClient", () => {
-  beforeEach(() => {
-    mockedSubmitRow.mockReset();
-    mockedSubmitPurchase.mockReset();
-    push.mockReset();
-    refresh.mockReset();
-    jest.mocked(toast.success).mockReset();
-    jest.mocked(toast.error).mockReset();
+  it("starts with one row from the defaults and nothing to save", () => {
+    renderClient();
+
+    expect(rows()).toHaveLength(1);
+    expect(inRow(0).getByLabelText("Pessoa")).toHaveValue("person-1");
+    expect(inRow(0).getByLabelText("Pagamento")).toHaveValue("PIX");
+    expect(screen.getByRole("button", { name: "Salvar 0 lançamentos" })).toBeDisabled();
   });
 
-  describe("layout", () => {
-    it("shows both sections at once, the cards one with an empty state", () => {
-      renderClient();
+  it("applies changed defaults to blank rows and to new rows, not to filled ones", () => {
+    renderClient();
+    typeAmount(0, "10,00");
+    fireEvent.click(screen.getByRole("button", { name: "Adicionar linha" }));
 
-      expect(screen.getByRole("heading", { name: "Despesas e receitas" })).toBeVisible();
-      expect(screen.getByRole("heading", { name: "Compras no cartão" })).toBeVisible();
-      expect(screen.getByText(/Escolha um cartão para lançar compras/)).toBeVisible();
-      expect(screen.getAllByTestId("row")).toHaveLength(1);
-      expect(screen.queryByTestId("section")).not.toBeInTheDocument();
-    });
+    const defaults = within(screen.getByRole("region", { name: "Valores padrão" }));
+    fireEvent.change(defaults.getByLabelText("Pagamento"), { target: { value: "card:card-1" } });
+    fireEvent.change(defaults.getByLabelText("Pessoa"), { target: { value: "person-2" } });
+    fireEvent.click(screen.getByRole("button", { name: "Adicionar linha" }));
+
+    expect(inRow(0).getByLabelText("Pagamento")).toHaveValue("PIX");
+    expect(inRow(1).getByLabelText("Pagamento")).toHaveValue("card:card-1");
+    expect(inRow(2).getByLabelText("Pessoa")).toHaveValue("person-2");
   });
 
-  describe("normal section", () => {
-    it("returns an invalid edited row to pending and clears its previous error", async () => {
-      renderClient("");
+  it("creates a row on Enter in the last row and focuses it", async () => {
+    renderClient();
 
-      fireEvent.click(screen.getByRole("button", { name: "Editar valor" }));
-      submitAll();
-      expect(await screen.findByText("Selecione a pessoa.")).toBeVisible();
-      await waitFor(() =>
-        expect(screen.getByRole("button", { name: "Editar valor" })).toBeEnabled(),
-      );
+    fireEvent.keyDown(inRow(0).getByLabelText("Descrição"), { key: "Enter" });
 
-      fireEvent.click(screen.getByRole("button", { name: "Editar valor" }));
-
-      expect(screen.getByTestId("row")).toHaveAttribute("data-status", "pending");
-      expect(screen.queryByText("Selecione a pessoa.")).not.toBeInTheDocument();
-    });
-
-    it("blocks adding, editing and removing rows while a request is in flight", async () => {
-      let resolveRequest: ((value: { isDuplicate: boolean }) => void) | undefined;
-      mockedSubmitRow.mockImplementation(
-        () =>
-          new Promise((resolve) => {
-            resolveRequest = resolve;
-          }),
-      );
-
-      renderClient();
-      fireEvent.click(screen.getByRole("button", { name: "Editar valor" }));
-      submitAll();
-
-      await waitFor(() => expect(mockedSubmitRow).toHaveBeenCalledTimes(1));
-      expect(screen.getByRole("button", { name: "Adicionar linha" })).toBeDisabled();
-      expect(screen.getByRole("button", { name: "Editar valor" })).toBeDisabled();
-      expect(screen.getByRole("button", { name: "Remover linha" })).toBeDisabled();
-      expect(screen.getByRole("button", { name: "Adicionar cartão" })).toBeDisabled();
-      expect(screen.getByText("Enviando 1 de 1…")).toBeVisible();
-
-      resolveRequest?.({ isDuplicate: false });
-      await waitFor(() => expect(push).toHaveBeenCalledWith("/transactions"));
-    });
-
-    it("submits rows sequentially and continues after a failure", async () => {
-      let rejectFirst: ((reason: Error) => void) | undefined;
-      mockedSubmitRow
-        .mockImplementationOnce(
-          () =>
-            new Promise((_resolve, reject) => {
-              rejectFirst = reject;
-            }),
-        )
-        .mockResolvedValueOnce({ isDuplicate: false });
-
-      renderClient();
-      fireEvent.click(screen.getByRole("button", { name: "Adicionar linha" }));
-      for (const button of screen.getAllByRole("button", { name: "Editar valor" })) {
-        fireEvent.click(button);
-      }
-
-      submitAll();
-      await waitFor(() => expect(mockedSubmitRow).toHaveBeenCalledTimes(1));
-
-      rejectFirst?.(new Error("Falha na primeira linha"));
-      await waitFor(() => expect(mockedSubmitRow).toHaveBeenCalledTimes(2));
-      expect(await screen.findByText("Falha na primeira linha")).toBeVisible();
-      expect(push).not.toHaveBeenCalled();
-      await waitFor(() => expect(refresh).toHaveBeenCalled());
-    });
-
-    it("does not submit successful rows again on retry", async () => {
-      mockedSubmitRow.mockResolvedValueOnce({ isDuplicate: false });
-      mockedSubmitRow.mockRejectedValueOnce(new Error("Falha"));
-
-      renderClient();
-      fireEvent.click(screen.getByRole("button", { name: "Adicionar linha" }));
-      for (const button of screen.getAllByRole("button", { name: "Editar valor" })) {
-        fireEvent.click(button);
-      }
-      submitAll();
-      await waitFor(() => expect(mockedSubmitRow).toHaveBeenCalledTimes(2));
-      await screen.findByText("Falha");
-
-      mockedSubmitRow.mockResolvedValueOnce({ isDuplicate: false });
-      submitAll();
-
-      await waitFor(() => expect(mockedSubmitRow).toHaveBeenCalledTimes(3));
-    });
+    expect(rows()).toHaveLength(2);
+    await waitFor(() => expect(inRow(1).getByLabelText("Descrição")).toHaveFocus());
   });
 
-  describe("card section", () => {
-    it("excludes cards that already have a block from the picker", () => {
-      renderClient();
+  it("moves to the next row on Enter without adding one", async () => {
+    renderClient();
+    fireEvent.click(screen.getByRole("button", { name: "Adicionar linha" }));
 
-      addCardSection("Nubank");
+    fireEvent.keyDown(inRow(0).getByLabelText("Descrição"), { key: "Enter" });
 
-      const options = Array.from(screen.getByLabelText("Cartão").querySelectorAll("option"));
-      expect(options.map((o) => o.textContent)).not.toContain("Nubank");
-      expect(options.map((o) => o.textContent)).toContain("Itaú");
-      expect(screen.queryByText(/Escolha um cartão para lançar compras/)).not.toBeInTheDocument();
-    });
-
-    it("starts a block with one empty purchase, adds more and removes the block", () => {
-      renderClient();
-
-      addCardSection("Nubank");
-      expect(screen.getAllByTestId("purchase")).toHaveLength(1);
-
-      fireEvent.click(screen.getByRole("button", { name: "Adicionar compra a Nubank" }));
-      expect(screen.getAllByTestId("purchase")).toHaveLength(2);
-
-      fireEvent.click(screen.getByRole("button", { name: "Remover Nubank" }));
-      expect(screen.queryByTestId("section")).not.toBeInTheDocument();
-    });
-
-    it("copies category, installments and description into a row below the source", () => {
-      renderClient();
-
-      addCardSection("Nubank");
-      fireEvent.click(screen.getByRole("button", { name: "Editar valor de Nubank" }));
-      fireEvent.click(screen.getByRole("button", { name: "Copiar compra de Nubank" }));
-
-      const purchases = screen.getAllByTestId("purchase");
-      expect(purchases).toHaveLength(2);
-      expect(purchases[1]).toHaveAttribute("data-description", "Mercado");
-      expect(purchases[1]).toHaveAttribute("data-installments", "6");
-      expect(purchases[1]).toHaveAttribute("data-amount", "");
-    });
-
-    it("starts every block's bill empty: automatic for FIXED, required for VARIABLE", () => {
-      renderClient();
-      addCardSection("Nubank");
-      addCardSection("Itaú");
-
-      expect(screen.getByLabelText("Fatura de Nubank")).toHaveValue("");
-      expect(screen.getByLabelText("Fatura de Itaú")).toHaveValue("");
-    });
-
-    it("gives each block the default person, changeable per block", () => {
-      renderClient();
-      addCardSection("Nubank");
-      addCardSection("Itaú");
-
-      fireEvent.change(screen.getByLabelText("Pessoa de Itaú"), { target: { value: "person-2" } });
-
-      expect(screen.getByLabelText("Pessoa de Nubank")).toHaveValue("person-1");
-      expect(screen.getByLabelText("Pessoa de Itaú")).toHaveValue("person-2");
-    });
-
-    it("flags a block without a person instead of submitting it", async () => {
-      renderClient("");
-
-      addCardSection("Nubank");
-      fireEvent.click(screen.getByRole("button", { name: "Editar valor de Nubank" }));
-      submitAll();
-
-      expect(await screen.findByText("Selecione a pessoa.")).toBeVisible();
-      expect(mockedSubmitPurchase).not.toHaveBeenCalled();
-    });
-
-    it("flags a VARIABLE block without a bill instead of submitting it", async () => {
-      renderClient();
-
-      addCardSection("Itaú");
-      fireEvent.change(screen.getByLabelText("Fatura de Itaú"), { target: { value: "" } });
-      fireEvent.click(screen.getByRole("button", { name: "Editar valor de Itaú" }));
-      submitAll();
-
-      expect(await screen.findByText("Informe a fatura (mês).")).toBeVisible();
-      expect(mockedSubmitPurchase).not.toHaveBeenCalled();
-    });
-
-    it("sends the block's bill for every row and a row's own bill when overridden", async () => {
-      mockedSubmitPurchase.mockResolvedValue({ isDuplicate: false });
-      renderClient();
-
-      addCardSection("Itaú");
-      fireEvent.change(screen.getByLabelText("Fatura de Itaú"), { target: { value: "2026-11" } });
-      fireEvent.click(screen.getByRole("button", { name: "Adicionar compra a Itaú" }));
-      for (const button of screen.getAllByRole("button", { name: "Editar valor de Itaú" })) {
-        fireEvent.click(button);
-      }
-      fireEvent.click(screen.getAllByRole("button", { name: "Outra fatura em Itaú" })[1]);
-      submitAll();
-
-      await waitFor(() => expect(mockedSubmitPurchase).toHaveBeenCalledTimes(2));
-      expect(mockedSubmitPurchase.mock.calls.map((call) => call[3])).toEqual([
-        "2026-11",
-        "2026-12",
-      ]);
-    });
+    expect(rows()).toHaveLength(2);
+    await waitFor(() => expect(inRow(1).getByLabelText("Descrição")).toHaveFocus());
   });
 
-  describe("submitting both sections", () => {
-    it("skips the untouched starter row when only card purchases were entered", async () => {
-      mockedSubmitPurchase.mockResolvedValue({ isDuplicate: false });
-      renderClient();
+  it("copies a row right below it, without the amount", () => {
+    renderClient();
+    fireEvent.change(inRow(0).getByLabelText("Descrição"), { target: { value: "Uber" } });
+    typeAmount(0, "12,00");
 
-      addCardSection("Nubank");
-      fireEvent.click(screen.getByRole("button", { name: "Editar valor de Nubank" }));
-      submitAll();
+    fireEvent.click(inRow(0).getByRole("button", { name: "Copiar linha" }));
 
-      await waitFor(() => expect(mockedSubmitPurchase).toHaveBeenCalledTimes(1));
-      expect(mockedSubmitRow).not.toHaveBeenCalled();
-      expect(mockedSubmitPurchase).toHaveBeenCalledWith(
-        "person-1",
-        expect.objectContaining({ amount: "10,00" }),
-        "card-1",
-        "",
-      );
-    });
+    expect(rows()).toHaveLength(2);
+    expect(inRow(1).getByLabelText("Descrição")).toHaveValue("Uber");
+    expect(inRow(1).getByLabelText("Valor")).toHaveValue("");
+  });
 
-    it("sends the normal rows first, then every card block, and goes to the transactions", async () => {
-      const order: string[] = [];
-      mockedSubmitRow.mockImplementation(async () => {
-        order.push("normal");
-        return { isDuplicate: false };
-      });
-      mockedSubmitPurchase.mockImplementation(async (_p, _r, cardId) => {
-        order.push(cardId);
-        return { isDuplicate: false };
-      });
-      renderClient();
+  it("totals what is waiting in the footer", () => {
+    renderClient();
+    typeAmount(0, "10,00");
+    fireEvent.click(screen.getByRole("button", { name: "Adicionar linha" }));
+    fireEvent.click(inRow(1).getByRole("button", { name: "Receita" }));
+    typeAmount(1, "100,00");
 
-      fireEvent.click(screen.getByRole("button", { name: "Editar valor" }));
-      addCardSection("Nubank");
-      fireEvent.click(screen.getByRole("button", { name: "Editar valor de Nubank" }));
-      addCardSection("Itaú");
-      fireEvent.change(screen.getByLabelText("Fatura de Itaú"), { target: { value: "2026-09" } });
-      fireEvent.click(screen.getByRole("button", { name: "Editar valor de Itaú" }));
-      submitAll();
+    expect(screen.getByRole("button", { name: "Salvar 2 lançamentos" })).toBeEnabled();
+    expect(screen.getByText(/−R\$\s10,00/)).toBeInTheDocument();
+    expect(screen.getByText(/\+R\$\s100,00/)).toBeInTheDocument();
+  });
 
-      await waitFor(() => expect(push).toHaveBeenCalledWith("/transactions"));
-      expect(order).toEqual(["normal", "card-1", "card-2"]);
-      expect(refresh).toHaveBeenCalled();
-      expect(toast.success).toHaveBeenCalledWith("3 lançamento(s) salvo(s).");
-    });
+  it("sends card rows as purchases and the rest as entries, then goes back", async () => {
+    renderClient();
+    typeAmount(0, "10,00");
+    fireEvent.click(screen.getByRole("button", { name: "Adicionar linha" }));
+    fireEvent.change(inRow(1).getByLabelText("Pagamento"), { target: { value: "card:card-2" } });
+    fireEvent.change(inRow(1).getByLabelText("Número de parcelas"), { target: { value: "3" } });
+    fireEvent.change(inRow(1).getByLabelText("Valor da parcela"), { target: { value: "25,00" } });
+    fireEvent.click(inRow(1).getByRole("button", { name: "Fatura" }));
 
-    it("stays on the page and flags the failed purchase when a row fails", async () => {
-      mockedSubmitPurchase.mockRejectedValue(new Error("Fechamento não configurado."));
-      renderClient();
+    save();
 
-      addCardSection("Nubank");
-      fireEvent.click(screen.getByRole("button", { name: "Editar valor de Nubank" }));
-      submitAll();
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/transactions"));
+    expect(mockedSubmitRow).toHaveBeenCalledWith(
+      expect.objectContaining({ amount: "10,00", payment: "PIX" }),
+    );
+    expect(mockedSubmitPurchase).toHaveBeenCalledWith(
+      "person-1",
+      expect.objectContaining({ amount: "75,00", numberOfInstallments: "3" }),
+      "card-2",
+      "2026-12",
+    );
+    expect(toast.success).toHaveBeenCalledWith("2 lançamento(s) salvo(s).");
+  });
 
-      expect(await screen.findByText("Fechamento não configurado.")).toBeVisible();
-      expect(screen.getByTestId("purchase")).toHaveAttribute("data-status", "error");
-      expect(push).not.toHaveBeenCalled();
-      expect(toast.error).toHaveBeenCalledWith("1 linha(s) com erro. Corrija e envie novamente.");
-    });
+  it("flags a card row without a bill and keeps the page", async () => {
+    renderClient();
+    fireEvent.change(inRow(0).getByLabelText("Pagamento"), { target: { value: "card:card-2" } });
+    typeAmount(0, "50,00");
 
-    it("does not resubmit a purchase that already succeeded", async () => {
-      mockedSubmitPurchase.mockResolvedValueOnce({ isDuplicate: false });
-      mockedSubmitPurchase.mockRejectedValueOnce(new Error("Falha"));
-      renderClient();
+    save();
 
-      addCardSection("Nubank");
-      fireEvent.click(screen.getByRole("button", { name: "Adicionar compra a Nubank" }));
-      for (const button of screen.getAllByRole("button", { name: "Editar valor de Nubank" })) {
-        fireEvent.click(button);
-      }
-      submitAll();
-      await screen.findByText("Falha");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Informe a fatura (mês).");
+    expect(mockedSubmitPurchase).not.toHaveBeenCalled();
+    expect(push).not.toHaveBeenCalled();
+    expect(toast.error).toHaveBeenCalledWith("1 linha(s) com erro. Corrija e salve novamente.");
+  });
 
-      mockedSubmitPurchase.mockResolvedValueOnce({ isDuplicate: false });
-      submitAll();
+  it("locks saved rows and refreshes when only some rows fail", async () => {
+    mockedSubmitRow
+      .mockResolvedValueOnce({ isDuplicate: false })
+      .mockRejectedValueOnce(new Error("Pessoa não encontrada."));
+    renderClient();
+    typeAmount(0, "10,00");
+    fireEvent.click(screen.getByRole("button", { name: "Adicionar linha" }));
+    typeAmount(1, "20,00");
 
-      await waitFor(() => expect(mockedSubmitPurchase).toHaveBeenCalledTimes(3));
-    });
+    save();
 
-    it("says there is nothing to send when every row is untouched", () => {
-      renderClient();
-
-      submitAll();
-
-      expect(toast.error).toHaveBeenCalledWith("Nada para enviar.");
-      expect(mockedSubmitRow).not.toHaveBeenCalled();
-      expect(mockedSubmitPurchase).not.toHaveBeenCalled();
-    });
-
-    it("counts what is waiting to be sent in the footer", () => {
-      renderClient();
-      expect(screen.getByText("Nada para enviar ainda.")).toBeVisible();
-
-      fireEvent.click(screen.getByRole("button", { name: "Editar valor" }));
-      addCardSection("Nubank");
-      fireEvent.click(screen.getByRole("button", { name: "Editar valor de Nubank" }));
-
-      expect(screen.getByText(/2 lançamentos para enviar/)).toBeVisible();
-    });
+    expect(await screen.findByRole("alert")).toHaveTextContent("Pessoa não encontrada.");
+    expect(inRow(0).getByLabelText("Descrição")).toBeDisabled();
+    expect(refresh).toHaveBeenCalled();
+    expect(push).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Salvar 1 lançamento" })).toBeEnabled();
   });
 });

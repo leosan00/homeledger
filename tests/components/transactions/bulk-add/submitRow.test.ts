@@ -5,7 +5,7 @@ const fetchMock = jest.fn();
 
 function row(patch: Partial<BulkRow>): BulkRow {
   return {
-    ...createEmptyRow("person-1", "2026-08-17"),
+    ...createEmptyRow({ personId: "person-1", date: "2026-08-17", payment: "CASH" }),
     amount: "1.234,56",
     categoryId: "category-1",
     description: "Mercado",
@@ -26,7 +26,7 @@ describe("submitRow", () => {
   it.each([
     [
       "expense",
-      row({ type: "expense", paymentMethod: "PIX" }),
+      row({ type: "expense", payment: "PIX" }),
       "/api/expenses",
       {
         personId: "person-1",

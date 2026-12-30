@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { remainingAmount } from "@/components/credit-cards/BillView.helpers";
 import type {
   BillEntry,
   BillInstallmentItem,
@@ -51,24 +52,34 @@ function useBillPeriod() {
   return { year, month, prev, next };
 }
 
-function useBillList(year: number, month: number, personId: string) {
+function useBillList(
+  year: number,
+  month: number,
+  personId: string,
+  onPeriodLoaded: (bill: BillEntry[]) => void,
+) {
   const [bill, setBill] = useState<BillEntry[]>([]);
   const [loading, setLoading] = useState(false);
+  const onPeriodLoadedRef = useRef(onPeriodLoaded);
+  onPeriodLoadedRef.current = onPeriodLoaded;
 
   const load = useCallback(async (y: number, m: number, pid: string) => {
     setLoading(true);
     const params = new URLSearchParams({ year: String(y), month: String(m) });
     if (pid) params.set("personId", pid);
     const res = await fetch(`/api/credit-cards/bill?${params}`);
+    let loaded: BillEntry[] = [];
     if (res.ok) {
       const data = await res.json();
-      setBill(data.bill);
+      loaded = data.bill;
+      setBill(loaded);
     }
     setLoading(false);
+    return loaded;
   }, []);
 
   useEffect(() => {
-    load(year, month, personId);
+    load(year, month, personId).then((loaded) => onPeriodLoadedRef.current(loaded));
   }, [year, month, personId, load]);
 
   return { bill, setBill, loading, load };
@@ -92,7 +103,7 @@ function useEditingPurchase() {
 }
 
 function usePurchaseMutations(
-  load: (y: number, m: number, pid: string) => Promise<void>,
+  load: (y: number, m: number, pid: string) => Promise<unknown>,
   year: number,
   month: number,
   personId: string,
@@ -233,11 +244,16 @@ function useUnpayFatura(setBill: React.Dispatch<React.SetStateAction<BillEntry[]
   return { unpaying, unpayFatura };
 }
 
-function useCollapse() {
-  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+/** Which cards are open. A new month or person opens only the first card. */
+function useExpanded() {
+  const [expanded, setExpanded] = useState<Set<string>>(new Set());
 
-  function toggleCollapse(cardId: string) {
-    setCollapsed((prev) => {
+  const openFirst = useCallback((loaded: BillEntry[]) => {
+    setExpanded(new Set(loaded.length > 0 ? [loaded[0].card.id] : []));
+  }, []);
+
+  function toggleExpanded(cardId: string) {
+    setExpanded((prev) => {
       const next = new Set(prev);
       if (next.has(cardId)) next.delete(cardId);
       else next.add(cardId);
@@ -245,13 +261,14 @@ function useCollapse() {
     });
   }
 
-  return { collapsed, toggleCollapse };
+  return { expanded, setExpanded, openFirst, toggleExpanded };
 }
 
 export function useBillData(initialPersonId: string) {
   const { people, categories, creditCards } = useBillCatalog();
   const { year, month, prev, next } = useBillPeriod();
-  const { bill, setBill, loading, load } = useBillList(year, month, initialPersonId);
+  const { expanded, setExpanded, openFirst, toggleExpanded } = useExpanded();
+  const { bill, setBill, loading, load } = useBillList(year, month, initialPersonId, openFirst);
   const { setEditingPurchaseId, editingPurchase } = useEditingPurchase();
   const { deletingId, deletingRefundId, deletePurchase, deleteRefund } = usePurchaseMutations(
     load,
@@ -261,15 +278,16 @@ export function useBillData(initialPersonId: string) {
   );
   const { paying, payFatura } = usePayFatura(setBill);
   const { unpaying, unpayFatura } = useUnpayFatura(setBill);
-  const { collapsed, toggleCollapse } = useCollapse();
   const [showAdd, setShowAdd] = useState(false);
   const [showAddRefund, setShowAddRefund] = useState(false);
 
   const personMap = new Map(people.map((p) => [p.id, p.name]));
   const categoryMap = new Map(categories.map((c) => [c.id, getFullPath(c.id, categories)]));
-  const totalBill = bill.reduce((sum, e) => sum + e.total, 0);
-  const totalItems = bill.reduce((sum, e) => sum + e.installments.length, 0);
-  const uniquePeople = new Set(bill.flatMap((e) => e.installments.map((i) => i.personId))).size;
+  const allExpanded = bill.length > 0 && bill.every((e) => expanded.has(e.card.id));
+  function toggleAll() {
+    setExpanded(allExpanded ? new Set() : new Set(bill.map((e) => e.card.id)));
+  }
+  const openTotal = bill.reduce((sum, e) => sum + remainingAmount(e.installments, e.refunds), 0);
 
   return {
     year,
@@ -279,7 +297,9 @@ export function useBillData(initialPersonId: string) {
     people,
     categories,
     creditCards,
-    collapsed,
+    expanded,
+    allExpanded,
+    toggleAll,
     paying,
     unpaying,
     showAdd,
@@ -297,11 +317,9 @@ export function useBillData(initialPersonId: string) {
     deleteRefund,
     payFatura,
     unpayFatura,
-    toggleCollapse,
+    toggleExpanded,
     personMap,
     categoryMap,
-    totalBill,
-    totalItems,
-    uniquePeople,
+    openTotal,
   };
 }

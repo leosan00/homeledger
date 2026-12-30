@@ -41,29 +41,6 @@ export function validateBillingMonth(billingMonth: BillingMonth): void {
     throw new Error("Billing month must be between 1 and 12");
 }
 
-type ResolveFirstDueMonthInput = {
-  purchaseDay: number;
-  purchaseYear: number;
-  purchaseMonth: number;
-  closureDay: number;
-  closureInPreviousMonth?: boolean;
-  closureNextMonth?: boolean;
-};
-
-export function resolveFirstDueMonth(input: ResolveFirstDueMonthInput): BillingMonth {
-  const shiftNext =
-    input.closureInPreviousMonth ||
-    (!input.closureNextMonth && input.purchaseDay >= input.closureDay);
-  if (!shiftNext) return { year: input.purchaseYear, month: input.purchaseMonth };
-
-  // When closure is in the previous month and the purchase is on/after the closure day,
-  // the purchase misses the next billing month → must shift by 2.
-  const shiftBy = input.closureInPreviousMonth && input.purchaseDay >= input.closureDay ? 2 : 1;
-  const targetMonth = input.purchaseMonth + shiftBy;
-  if (targetMonth > 12) return { year: input.purchaseYear + 1, month: targetMonth - 12 };
-  return { year: input.purchaseYear, month: targetMonth };
-}
-
 /**
  * Month an installment is counted in on the transactions view: the purchase month for
  * installment 1, then one month later per installment, independent of card rules.

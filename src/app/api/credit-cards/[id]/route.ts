@@ -12,11 +12,11 @@ export async function PUT(request: NextRequest, { params }: { params: { id: stri
       {
         id: params.id,
         name: body.name,
-        closureType: body.closureType,
-        fixedClosureDay: body.fixedClosureDay ?? null,
-        fixedClosurePreviousMonth: body.fixedClosurePreviousMonth ?? false,
-        dueDayOfMonth: body.dueDayOfMonth,
-        closureNextMonth: body.closureNextMonth ?? false,
+        closureDay: body.closureDay ?? null,
+        dueDayOfMonth: body.dueDayOfMonth ?? null,
+        color: body.color,
+        loyaltyProgramId: body.loyaltyProgramId,
+        pointsPerDollar: body.pointsPerDollar,
       },
       creditCard,
     );
