@@ -44,3 +44,21 @@ export function validateInvestmentCategory(categoryId: string, categories: Categ
     throw new Error("Investment must use the most specific category");
   }
 }
+
+/** The category's id and every descendant's, at any depth (a cycle is not followed twice). */
+export function descendantIds(
+  categoryId: string,
+  categories: { id: string; parentId: string | null }[],
+): string[] {
+  const ids: string[] = [];
+  const seen = new Set<string>();
+  const stack = [categoryId];
+  while (stack.length > 0) {
+    const id = stack.pop() as string;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    ids.push(id);
+    for (const c of categories) if (c.parentId === id) stack.push(c.id);
+  }
+  return ids;
+}

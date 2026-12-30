@@ -10,7 +10,9 @@ import type { Transaction } from "@/components/loyalty/loyaltyFormat";
 jest.mock("@/lib/scroll-lock", () => ({ lockBodyScroll: () => () => {} }));
 jest.mock("sonner", () => ({ toast: { success: jest.fn(), error: jest.fn() } }));
 jest.mock("next/navigation", () => ({ useRouter: () => ({ refresh: jest.fn() }) }));
-jest.mock("@/components/loyalty/AddTransactionModal", () => ({ AddTransactionModal: () => null }));
+jest.mock("@/components/loyalty/AddTransactionSheet", () => ({
+  AddTransactionSheet: () => <div data-testid="add-modal" />,
+}));
 jest.mock("@/components/loyalty/EditTransactionModal", () => ({
   EditTransactionModal: ({ tx }: { tx: Transaction }) => (
     <div data-testid="edit-modal" data-tx-id={tx.id} />
@@ -264,22 +266,34 @@ describe("LoyaltyProgramDetail mobile transaction list", () => {
     expect(within(cards).queryByTestId("loyalty-bonus-breakdown")).not.toBeInTheDocument();
   });
 
-  describe("program toolbar", () => {
-    it("shows the reference range for the program", () => {
+  describe("program header", () => {
+    const plain = (el: HTMLElement) => el.textContent?.replace(/\u00a0/g, " ");
+
+    it("names the program and shows its balance with the reference range", () => {
       render(
         <LoyaltyProgramDetail
           program={{ ...program, referenceMinPer1kBrl: 24, referenceMaxPer1kBrl: 26 }}
           report={{ summary, transactions: [] }}
         />,
       );
-      expect(
-        screen.getByText(/Referência do milheiro: R\$\s24,00 – R\$\s26,00/),
-      ).toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: "Smiles", level: 1 })).toBeInTheDocument();
+      expect(plain(screen.getByText(/1\.000 milhas/))).toBe(
+        "1.000 milhas · referência R$ 24,00 – R$ 26,00",
+      );
     });
 
     it("says when the reference is not set", () => {
       renderEmptyDetail();
-      expect(screen.getByText("Referência do milheiro não definida")).toBeInTheDocument();
+      expect(plain(screen.getByText(/1\.000 milhas/))).toBe(
+        "1.000 milhas · referência do milheiro não definida",
+      );
+    });
+
+    it("opens the new transaction form from the header", () => {
+      renderEmptyDetail();
+      expect(screen.queryByTestId("add-modal")).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "+ Nova transação" }));
+      expect(screen.getByTestId("add-modal")).toBeInTheDocument();
     });
 
     it("opens the purchase simulator and the program editor", () => {
@@ -292,6 +306,57 @@ describe("LoyaltyProgramDetail mobile transaction list", () => {
 
       fireEvent.click(screen.getByRole("button", { name: "Editar programa" }));
       expect(screen.getByLabelText("Referência mínima por milheiro")).toBeInTheDocument();
+    });
+  });
+
+  describe("summary", () => {
+    it("shows the program figures in one card, hiding expired points when there are none", () => {
+      renderEmptyDetail();
+      const card = screen.getByRole("region", { name: "Resumo do programa" });
+      expect(within(card).getByText("Saldo")).toBeInTheDocument();
+      expect(within(card).getByText("Investido")).toBeInTheDocument();
+      expect(within(card).getByText("Custo/1k")).toBeInTheDocument();
+      expect(within(card).getByText("Resgatado")).toBeInTheDocument();
+      expect(within(card).queryByText("Expirados")).not.toBeInTheDocument();
+      expect(within(card).getByText("sem resgates")).toBeInTheDocument();
+    });
+
+    it("shows expired points and the ROI once there are some", () => {
+      render(
+        <LoyaltyProgramDetail
+          program={program}
+          report={{
+            summary: { ...summary, totalExpired: 500, totalValueRedeemed: 150, overallRoi: 50 },
+            transactions: [],
+          }}
+        />,
+      );
+      const card = screen.getByRole("region", { name: "Resumo do programa" });
+      expect(within(card).getByText("Expirados")).toBeInTheDocument();
+      expect(within(card).getByText("50,0%")).toBeInTheDocument();
+    });
+  });
+
+  describe("pagination", () => {
+    const many = Array.from({ length: 25 }, (_, i) =>
+      tx({
+        id: `t${i}`,
+        type: "EARN",
+        points: 100 + i,
+        date: `2026-01-${String(i + 1).padStart(2, "0")}T12:00:00.000Z`,
+        description: `Acúmulo ${i + 1}`,
+      }),
+    );
+
+    it("shows ten transactions per page, newest first, and moves between pages", () => {
+      const cards = renderDetail(many);
+      expect(within(cards).getByText("Acúmulo 25")).toBeInTheDocument();
+      expect(within(cards).queryByText("Acúmulo 15")).not.toBeInTheDocument();
+      expect(screen.getAllByText("1 / 3").length).toBeGreaterThan(0);
+
+      fireEvent.click(screen.getByRole("button", { name: "Próximo →" }));
+      expect(within(cards).getByText("Acúmulo 15")).toBeInTheDocument();
+      expect(within(cards).queryByText("Acúmulo 25")).not.toBeInTheDocument();
     });
   });
 });

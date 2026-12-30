@@ -1,6 +1,6 @@
 "use client";
 
-import { Dialog } from "@/components/ui/dialog";
+import { Sheet } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EditRecurringBody } from "./editRecurring/EditRecurringBody";
 import { toMonthValue } from "./editRecurring/recurringMonths";
@@ -35,7 +35,7 @@ export function EditRecurringDialog({
   });
 
   return (
-    <Dialog
+    <Sheet
       open={transaction !== null}
       onClose={onClose}
       title={step === "edit" ? "Editar recorrência" : "Confirmar alteração"}
@@ -54,6 +54,6 @@ export function EditRecurringDialog({
       ) : (
         <LoadingBody />
       )}
-    </Dialog>
+    </Sheet>
   );
 }

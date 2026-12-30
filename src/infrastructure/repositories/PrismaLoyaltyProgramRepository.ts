@@ -59,6 +59,14 @@ export class PrismaLoyaltyProgramRepository implements ILoyaltyProgramRepository
   }
 
   async delete(id: string): Promise<void> {
-    await this.prisma.loyaltyProgram.delete({ where: { id } });
+    // The FK's SET NULL would clear only loyaltyProgramId and orphan the card's points rate,
+    // breaking the CreditCard loyalty invariant; clear both before deleting the program.
+    await this.prisma.$transaction(async (tx) => {
+      await tx.creditCard.updateMany({
+        where: { loyaltyProgramId: id },
+        data: { loyaltyProgramId: null, pointsPerDollar: null },
+      });
+      await tx.loyaltyProgram.delete({ where: { id } });
+    });
   }
 }

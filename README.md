@@ -34,14 +34,14 @@ with the discipline of a production system.
 | **Person** | A household member. Every record belongs to exactly one person. |
 | **Transaction** | An income or expense with amount, date, description, payment method (cash, debit, credit, PIX, bank transfer, boleto) and an optional category. Expenses must use a *leaf* category. |
 | **Category** | Hierarchical tree; validated so expenses never land on a parent node. |
-| **Credit card** | Fixed- or variable-closure cards. A purchase's *fatura* (bill month) is computed from the closing day, or chosen explicitly for variable cards. |
+| **Credit card** | A card with an optional closing day and due day. With a closing day, the *fatura* (bill month) of a new purchase or refund is suggested (on or after the closing day → next month) and can be changed; without one it must be chosen. |
 | **Purchase & installments** | A R$ 1,200 purchase in 12x becomes 12 monthly installments. Rounding is stated, never hidden (R$ 100 in 3x → 33,33 · 33,33 · 33,34). Purchases can be split across people and moved between bills until an installment is paid. |
 | **Recurring transactions** | A rule with a period, calculated per month, editable "from month X onward" with a confirmation step that shows the before/after periods. |
 | **Monthly view** | One page combining normal transactions, income, recurring occurrences and installments due that month — without duplicating a purchase across views. |
 | **Annual report / dashboard** | Aggregations over the same domain services. |
 | **Statement import** | Parses card statements (Bradesco, BTG, C6 CSV, plus PDF text via `unpdf`), classifies and reconciles rows against existing purchases. A hybrid regex-first parser can fall back to a local LLM (Ollama). |
 | **Auto-categorization** | A pipeline: merchant rules → merchant history → optional local LLM. |
-| **Apple Pay webhook** | An iOS Shortcuts automation posts each Apple Pay purchase over Tailscale. It waits on an "A revisar" screen until you confirm the category and payment, then becomes an expense or card purchase. See `docs/shortcuts-webhook.md`. |
+| **Apple Pay webhook** | An iOS Shortcuts automation posts each Apple Pay purchase over Tailscale. It waits in the "Caixa de entrada" (inbox) screen until you confirm the category and payment, then becomes an expense or card purchase. See `docs/shortcuts-webhook.md`. |
 | **Duplicate detection** | Domain services flag likely duplicate expenses, card purchases, recurring rules and loyalty entries, including across entity types. |
 | **Loyalty programs** | Points/miles programs, transfers between programs and FIFO lot accounting. |
 | **Bulk entry** | One page for many expenses, incomes and multi-card purchases submitted together, with partial-failure handling and retry. |

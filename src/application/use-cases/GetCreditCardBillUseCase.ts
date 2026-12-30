@@ -18,7 +18,7 @@ export type BillInstallmentItem = InstallmentRecord & {
 
 export type CreditCardBillEntry = {
   card: CreditCardRecord;
-  dueDayOfMonth: number;
+  dueDayOfMonth: number | null;
   installments: BillInstallmentItem[];
   refunds: CreditCardRefundRecord[];
   total: number;

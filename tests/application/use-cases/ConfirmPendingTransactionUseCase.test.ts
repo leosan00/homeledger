@@ -29,21 +29,15 @@ const PENDING: PendingTransactionRecord = {
   resolvedAt: null,
 };
 
-const FIXED_CARD: CreditCardRecord = {
+const CARD: CreditCardRecord = {
   id: "card-1",
   name: "Nubank",
-  closureType: "FIXED",
-  fixedClosureDay: 10,
-  fixedClosurePreviousMonth: false,
+  closureDay: 10,
   dueDayOfMonth: 17,
-  closureNextMonth: false,
+  color: "#0b6544",
+  loyaltyProgramId: null,
+  pointsPerDollar: null,
   createdAt: new Date("2026-01-01"),
-};
-
-const VARIABLE_CARD: CreditCardRecord = {
-  ...FIXED_CARD,
-  closureType: "VARIABLE",
-  fixedClosureDay: null,
 };
 
 const CATEGORIES: CategoryRecord[] = [
@@ -106,7 +100,7 @@ function makeDeps(
   };
 
   const creditCards = {
-    findById: jest.fn().mockResolvedValue(options.card ?? FIXED_CARD),
+    findById: jest.fn().mockResolvedValue(options.card ?? CARD),
   };
 
   const categories = {
@@ -171,7 +165,7 @@ describe("confirmPendingTransactionUseCase", () => {
     const { deps, mocks } = makeDeps();
 
     const result = await confirmPendingTransactionUseCase(
-      { ...baseInput, creditCardId: "card-1" },
+      { ...baseInput, creditCardId: "card-1", billingMonth: { year: 2026, month: 12 } },
       deps,
     );
 
@@ -191,8 +185,8 @@ describe("confirmPendingTransactionUseCase", () => {
     );
   });
 
-  it("bills a variable-closure card on the month the user picked", async () => {
-    const { deps, mocks } = makeDeps({ card: VARIABLE_CARD });
+  it("bills the card purchase on the month the user picked", async () => {
+    const { deps, mocks } = makeDeps();
 
     await confirmPendingTransactionUseCase(
       { ...baseInput, creditCardId: "card-1", billingMonth: { year: 2026, month: 12 } },
@@ -204,12 +198,12 @@ describe("confirmPendingTransactionUseCase", () => {
     ]);
   });
 
-  it("reopens the pending purchase when a variable-closure card has no billing month", async () => {
-    const { deps, mocks } = makeDeps({ card: VARIABLE_CARD });
+  it("reopens the pending purchase when a card purchase has no billing month", async () => {
+    const { deps, mocks } = makeDeps();
 
     await expect(
       confirmPendingTransactionUseCase({ ...baseInput, creditCardId: "card-1" }, deps),
-    ).rejects.toThrow("Billing month is required for variable-closure cards");
+    ).rejects.toThrow("Billing month is required");
 
     expect(mocks.pending.reopen).toHaveBeenCalledWith("pending-1");
     expect(mocks.purchases.save).not.toHaveBeenCalled();

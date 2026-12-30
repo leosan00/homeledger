@@ -30,5 +30,5 @@ export async function submitRow(row: BulkRow): Promise<{ isDuplicate: boolean }>
   if (row.type === "income") {
     return post("/api/incomes", entryBody(row, { source: row.source }));
   }
-  return post("/api/expenses", entryBody(row, { paymentMethod: row.paymentMethod }));
+  return post("/api/expenses", entryBody(row, { paymentMethod: row.payment }));
 }

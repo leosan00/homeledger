@@ -1,25 +1,37 @@
-import type { PrismaClient } from "@prisma/client";
+import type { Prisma, PrismaClient } from "@prisma/client";
 import type { CreditCardRecord } from "../../domain/entities/CreditCard";
+
+/**
+ * Columns the previous release still reads. Written alongside closureDay so a rollback finds
+ * coherent cards; drop together with the columns in a later migration.
+ */
+export function legacyClosureColumns(closureDay: number | null) {
+  return {
+    closureType: closureDay == null ? ("VARIABLE" as const) : ("FIXED" as const),
+    fixedClosureDay: closureDay,
+  };
+}
+
 import type { ICreditCardRepository } from "../../domain/repositories/ICreditCardRepository";
 
 function toRecord(row: {
   id: string;
   name: string;
-  closureType: string;
-  fixedClosureDay: number | null;
-  fixedClosurePreviousMonth: boolean;
-  dueDayOfMonth: number;
-  closureNextMonth: boolean;
+  closureDay: number | null;
+  dueDayOfMonth: number | null;
+  color: string;
+  loyaltyProgramId: string | null;
+  pointsPerDollar: Prisma.Decimal | null;
   createdAt: Date;
 }): CreditCardRecord {
   return {
     id: row.id,
     name: row.name,
-    closureType: row.closureType as CreditCardRecord["closureType"],
-    fixedClosureDay: row.fixedClosureDay,
-    fixedClosurePreviousMonth: row.fixedClosurePreviousMonth,
+    closureDay: row.closureDay,
     dueDayOfMonth: row.dueDayOfMonth,
-    closureNextMonth: row.closureNextMonth,
+    color: row.color,
+    loyaltyProgramId: row.loyaltyProgramId,
+    pointsPerDollar: row.pointsPerDollar === null ? null : Number(row.pointsPerDollar),
     createdAt: row.createdAt,
   };
 }
@@ -32,11 +44,12 @@ export class PrismaCreditCardRepository implements ICreditCardRepository {
       data: {
         id: card.id,
         name: card.name,
-        closureType: card.closureType,
-        fixedClosureDay: card.fixedClosureDay,
-        fixedClosurePreviousMonth: card.fixedClosurePreviousMonth,
+        closureDay: card.closureDay,
         dueDayOfMonth: card.dueDayOfMonth,
-        closureNextMonth: card.closureNextMonth,
+        ...legacyClosureColumns(card.closureDay),
+        color: card.color,
+        loyaltyProgramId: card.loyaltyProgramId,
+        pointsPerDollar: card.pointsPerDollar,
       },
     });
     return toRecord(row);
@@ -47,11 +60,12 @@ export class PrismaCreditCardRepository implements ICreditCardRepository {
       where: { id: card.id },
       data: {
         name: card.name,
-        closureType: card.closureType,
-        fixedClosureDay: card.fixedClosureDay,
-        fixedClosurePreviousMonth: card.fixedClosurePreviousMonth,
+        closureDay: card.closureDay,
         dueDayOfMonth: card.dueDayOfMonth,
-        closureNextMonth: card.closureNextMonth,
+        ...legacyClosureColumns(card.closureDay),
+        color: card.color,
+        loyaltyProgramId: card.loyaltyProgramId,
+        pointsPerDollar: card.pointsPerDollar,
       },
     });
     return toRecord(row);

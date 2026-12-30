@@ -75,7 +75,9 @@ test.describe("milhas: simulador de compra e faixa de referência", () => {
     const program = await createProgram(request);
 
     await page.goto(`/loyalty/${program.id}`);
-    await expect(page.getByText("Referência do milheiro não definida")).toBeVisible();
+    // The header subtitle reads "<balance> milhas · referência …"; currency uses a no-break space.
+    const subtitle = page.getByTestId("loyalty-program-subtitle");
+    await expect(subtitle).toHaveText(/· referência do milheiro não definida$/);
 
     await page.getByRole("button", { name: "Editar programa" }).click();
     await page.getByLabel("Referência mínima por milheiro").fill("24");
@@ -83,12 +85,11 @@ test.describe("milhas: simulador de compra e faixa de referência", () => {
     await page.getByRole("button", { name: "Salvar" }).click();
 
     await expect(page.getByText("Programa atualizado.")).toBeVisible();
-    const reference = page.getByText(/^Referência do milheiro:/);
-    await expect(reference).toHaveText("Referência do milheiro: R$ 24,00 – R$ 26,00");
+    await expect(subtitle).toHaveText(/· referência R\$\s24,00 – R\$\s26,00$/);
 
     // Survives a full reload, so it really reached the database.
     await page.reload();
-    await expect(reference).toHaveText("Referência do milheiro: R$ 24,00 – R$ 26,00");
+    await expect(subtitle).toHaveText(/· referência R\$\s24,00 – R\$\s26,00$/);
   });
 
   test("clearing one bound keeps the other as a fixed reference", async ({ page, request }) => {
@@ -103,8 +104,8 @@ test.describe("milhas: simulador de compra e faixa de referência", () => {
     await page.getByLabel("Referência máxima por milheiro").fill("");
     await page.getByRole("button", { name: "Salvar" }).click();
 
-    await expect(page.getByText(/^Referência do milheiro:/)).toHaveText(
-      "Referência do milheiro: R$ 24,00",
+    await expect(page.getByTestId("loyalty-program-subtitle")).toHaveText(
+      /· referência R\$\s24,00$/,
     );
 
     const stored = (await listPrograms(request)).find((p) => p.id === program.id);

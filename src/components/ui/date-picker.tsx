@@ -8,6 +8,14 @@ import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 
+/** How many years past the current one the picker offers by default. */
+const DEFAULT_YEARS_AHEAD = 2;
+
+/** Without an end month, react-day-picker's year dropdown stops at the current year. */
+function defaultEndMonth(): Date {
+  return new Date(new Date().getFullYear() + DEFAULT_YEARS_AHEAD, 11);
+}
+
 type DatePickerProps = {
   value: string; // yyyy-MM-dd
   onChange: (value: string) => void;
@@ -15,6 +23,7 @@ type DatePickerProps = {
   required?: boolean;
   disabled?: boolean;
   className?: string;
+  /** Last selectable month. Defaults to December, two years ahead. */
   endMonth?: Date;
   ariaLabel?: string;
 };
@@ -59,7 +68,7 @@ export function DatePicker({
           locale={ptBR}
           captionLayout="dropdown"
           defaultMonth={value ? parseISO(value) : new Date()}
-          endMonth={endMonth}
+          endMonth={endMonth ?? defaultEndMonth()}
           required={required}
         />
       </PopoverContent>

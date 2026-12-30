@@ -33,8 +33,7 @@ export default async function globalSetup(config: FullConfig) {
   const cardResponse = await api.post("/api/credit-cards", {
     data: {
       name: cardName,
-      closureType: "FIXED",
-      fixedClosureDay: 10,
+      closureDay: 10,
       dueDayOfMonth: 20,
     },
   });

@@ -1,37 +1,41 @@
-import { CategoryList } from "@/components/categories/CategoryList";
-import { PageHeader } from "@/components/ui/page-header";
+import { CategoriesScreen } from "@/components/categories/CategoriesScreen";
+import type { CategoryItem } from "@/components/categories/category.types";
 
-type CategoryRecord = {
-  id: string;
-  name: string;
-  parentId: string | null;
-  level: number;
-  createdAt: string;
-};
+const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL ?? "http://localhost:3000";
 
-async function getCategories(): Promise<CategoryRecord[]> {
-  const res = await fetch(
-    `${process.env.NEXT_PUBLIC_BASE_URL ?? "http://localhost:3000"}/api/categories`,
-    { cache: "no-store" },
-  );
+type SearchParams = { year?: string; month?: string };
+
+async function getCategories(): Promise<CategoryItem[]> {
+  const res = await fetch(`${BASE_URL}/api/categories`, { cache: "no-store" });
   if (!res.ok) return [];
   const data = await res.json();
-  return data.categories;
+  return data.categories ?? [];
 }
 
-export default async function CategoriesPage() {
-  const categories = await getCategories();
+async function getMonthEntries(year: number, month: number) {
+  const query = new URLSearchParams({
+    year: String(year),
+    month: String(month),
+    filterBy: "transactionMonth",
+  });
+  return fetch(`${BASE_URL}/api/monthly-view?${query.toString()}`, { cache: "no-store" })
+    .then((res) => (res.ok ? res.json() : null))
+    .catch(() => null);
+}
 
-  return (
-    <div className="flex flex-col gap-6">
-      <PageHeader
-        eyebrow="Configurações"
-        title="Categorias"
-        description={
-          categories.length > 0 ? `${categories.length} categorias cadastradas` : undefined
-        }
-      />
-      <CategoryList categories={categories} />
-    </div>
-  );
+/** The month on show: each param when valid, else today's. */
+function resolveMonth(searchParams: SearchParams, now: Date) {
+  const year = Number(searchParams.year);
+  const month = Number(searchParams.month);
+  return {
+    year: searchParams.year && Number.isInteger(year) ? year : now.getFullYear(),
+    month: Number.isInteger(month) && month >= 1 && month <= 12 ? month : now.getMonth() + 1,
+  };
+}
+
+export default async function CategoriesPage({ searchParams }: { searchParams: SearchParams }) {
+  const { year, month } = resolveMonth(searchParams, new Date());
+  const [categories, entries] = await Promise.all([getCategories(), getMonthEntries(year, month)]);
+
+  return <CategoriesScreen categories={categories} year={year} month={month} entries={entries} />;
 }

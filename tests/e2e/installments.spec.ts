@@ -1,37 +1,82 @@
 import { expect, type Page, test } from "@playwright/test";
 
+/** Only the first card starts open; open them all so every row is in the page. */
+async function expandAllCards(page: Page) {
+  const expandAll = page.getByRole("button", { name: "Expandir todas" });
+  if (await expandAll.isVisible()) await expandAll.click();
+}
+
 /**
- * The bill a purchase lands on depends on the card's closure day, so its rows can be a month or
+ * The bill a purchase lands on is the one picked when entering it, so its rows can be a month or
  * more ahead of the purchase date. Wait for the expected rows at each month before stepping
  * forward: a bare count() can read a stale, pre-refresh 0 and skip permanently past the right
  * month, which is what made these searches flaky.
  */
 async function rowsForDescription(page: Page, description: string, expected = 1) {
   const MONTHS_AHEAD = 4;
-  let rows = page.getByRole("row").filter({ hasText: description });
+  const rows = page.getByRole("row").filter({ hasText: description });
   for (let month = 0; month <= MONTHS_AHEAD; month++) {
     try {
-      await expect(rows).toHaveCount(expected, { timeout: 3000 });
+      // The list may still be refetching: a card that just got its first purchase appears after
+      // the first expand, so keep expanding until the rows show up or the wait runs out.
+      await expect(async () => {
+        await expandAllCards(page);
+        await expect(rows).toHaveCount(expected, { timeout: 500 });
+      }).toPass({ timeout: 4000 });
       return rows;
     } catch {
       if (month === MONTHS_AHEAD) return rows;
-      await page.getByRole("button", { name: "→" }).click();
+      await page.getByRole("button", { name: "Próximo mês" }).click();
       await page.waitForLoadState("networkidle");
-      rows = page.getByRole("row").filter({ hasText: description });
     }
   }
   return rows;
 }
 
 /**
- * "Fatura (mês)" is required when entering a card purchase and starts empty, so every test that
- * submits one must choose a bill. The current month keeps the purchase in the monthly view the
- * tests already search from.
+ * Sets the shell's "Visualizar como" filter ("Casa" or a person's name). It renders as
+ * segmented buttons, or as a select when the household has many people; the visible copy
+ * (sidebar on desktop, top bar below lg) is the one used.
+ */
+async function chooseGlobalPerson(page: Page, name: string) {
+  const select = page.getByRole("combobox", { name: "Visualizar como" }).filter({ visible: true });
+  const option = select.locator("option", { hasText: name });
+  const button = page
+    .getByRole("group", { name: "Visualizar como" })
+    .filter({ visible: true })
+    .getByRole("button", { name, exact: true });
+
+  await expect.poll(async () => (await option.count()) + (await button.count())).toBeGreaterThan(0);
+  if ((await select.count()) > 0) {
+    await select.selectOption({ label: name });
+  } else {
+    await button.click();
+    await expect(button).toHaveAttribute("aria-pressed", "true");
+  }
+  await page.waitForLoadState("networkidle");
+}
+
+/**
+ * "Fatura (mês)" comes suggested from the card's closing day (the fixture closes on the 10th), so
+ * it may point to next month. Tests pick the current month to keep the purchase in the monthly
+ * view they search from.
  */
 async function pickBillingMonth(page: Page) {
   await page.locator("#u-billing-month").click();
+  await pickCurrentMonth(page);
+}
+
+/**
+ * Picks the current month in an open month picker. The picker opens on the suggested bill's year,
+ * which is next year for a purchase after the card's closing day in December, so go back a year
+ * when the current month is not on screen.
+ */
+async function pickCurrentMonth(page: Page) {
   const label = new Date().toLocaleDateString("pt-BR", { month: "long", year: "numeric" });
-  await page.getByRole("button", { name: label, exact: true }).click();
+  const month = page.getByRole("button", { name: label, exact: true });
+  await expect(page.getByRole("button", { name: "Ano anterior" })).toBeVisible();
+  if (!(await month.isVisible())) await page.getByRole("button", { name: "Ano anterior" }).click();
+  await month.click();
 }
 
 function fixtureName(
@@ -51,22 +96,22 @@ test.describe("fatura cartão", () => {
     await page.goto("/installments");
   });
 
-  test("page loads with header and summary", async ({ page }) => {
-    await expect(page.getByRole("heading", { name: "Fatura cartão", exact: true })).toBeVisible();
-    await expect(page.getByRole("button", { name: "←" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "→" })).toBeVisible();
-    await expect(page.getByText("Total da fatura")).toBeVisible();
-    await expect(page.getByText("Cartões", { exact: true })).toBeVisible();
-    await expect(page.getByText("Parcelas")).toBeVisible();
-    await expect(page.getByRole("main").getByText("Pessoas")).toBeVisible();
+  test("page loads with header and actions", async ({ page }) => {
+    await expect(page.getByRole("heading", { name: "Faturas", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Mês anterior" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Próximo mês" })).toBeVisible();
+    await expect(page.getByRole("main").getByText(/\d+ cart(ão|ões)/)).toBeVisible();
     await expect(page.getByRole("button", { name: "Nova compra" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Estorno" })).toBeVisible();
+
+    await page.getByRole("button", { name: "Mais ações" }).click();
+    await page.getByRole("menuitem", { name: "Novo estorno" }).click();
+    await expect(page.getByRole("heading", { name: "Novo estorno" })).toBeVisible();
   });
 
-  test("nova compra dialog opens and closes", async ({ page }) => {
+  test("nova compra sheet opens and closes", async ({ page }) => {
     await page.getByRole("button", { name: "Nova compra" }).click();
 
-    const dialog = page.getByRole("heading", { name: "Nova transação" });
+    const dialog = page.getByRole("heading", { name: "Nova compra" });
     await expect(dialog).toBeVisible();
     await expect(page.getByLabel("Pessoa")).toBeVisible();
     await expect(page.locator('label:text-is("Valor")')).toBeVisible();
@@ -112,21 +157,21 @@ test.describe("fatura cartão", () => {
     await page.locator("#u-description").fill(description);
     await pickBillingMonth(page);
 
-    await page.getByRole("button", { name: "Adicionar Compra com Cartão" }).click();
+    await page.getByRole("button", { name: "Salvar", exact: true }).click();
 
     await expect(page.getByText("Transação salva com sucesso.")).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Nova transação" })).not.toBeVisible();
+    await expect(page.getByRole("heading", { name: "Nova compra" })).not.toBeVisible();
     // The dialog closing doesn't guarantee the list's background refetch has landed yet.
     await page.waitForLoadState("networkidle");
 
-    // Depending on the selected card's closure day, the purchase's first installment
-    // may bill in a later month than the purchase date, so search forward if needed.
+    // The first installment bills on the picked month, which may be later than the
+    // purchase date, so search forward if needed.
     const row = await rowsForDescription(page, description);
     await expect(row).toBeVisible();
 
     await row.getByRole("button", { name: "Ações" }).click();
     // Dropdown menu items are portaled to document.body, so query at page level.
-    await page.getByRole("button", { name: "Excluir compra" }).click();
+    await page.getByRole("menuitem", { name: "Excluir compra" }).click();
 
     await expect(page.getByText("Compra excluída.")).toBeVisible();
     await expect(page.getByRole("row").filter({ hasText: description })).not.toBeVisible();
@@ -176,17 +221,17 @@ test.describe("fatura cartão", () => {
     await page.locator("#u-description").fill(description);
     await pickBillingMonth(page);
 
-    const submitButton = page.getByRole("button", { name: "Adicionar Compra com Cartão" });
+    const submitButton = page.getByRole("button", { name: "Salvar", exact: true });
     await expect(submitButton).toBeEnabled();
     await submitButton.click();
 
     await expect(page.getByText("Transação salva com sucesso.")).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Nova transação" })).not.toBeVisible();
+    await expect(page.getByRole("heading", { name: "Nova compra" })).not.toBeVisible();
     await page.waitForLoadState("networkidle");
 
     // A split purchase creates one row per person, each with their own share of the total.
-    // Depending on the card's closure day, the first installment may bill in a later month
-    // than the purchase date, so search forward if needed.
+    // The first installment bills on the picked month, which may be later than the
+    // purchase date, so search forward if needed.
     const rows = await rowsForDescription(page, description, 2);
     await expect(rows).toHaveCount(2);
     await expect(rows.filter({ hasText: "200,00" })).toBeVisible();
@@ -195,7 +240,7 @@ test.describe("fatura cartão", () => {
     // A split purchase is a single CreditCardPurchase with one Installment row per person, so
     // deleting it removes both people's rows in one action.
     await rows.first().getByRole("button", { name: "Ações" }).click();
-    await page.getByRole("button", { name: "Excluir compra" }).click();
+    await page.getByRole("menuitem", { name: "Excluir compra" }).click();
     await expect(page.getByText("Compra excluída.")).toBeVisible();
     await expect(page.getByRole("row").filter({ hasText: description })).toHaveCount(0);
   });
@@ -235,10 +280,10 @@ test.describe("fatura cartão", () => {
     await page.locator("#u-description").fill(description);
     await pickBillingMonth(page);
 
-    await page.getByRole("button", { name: "Adicionar Compra com Cartão" }).click();
+    await page.getByRole("button", { name: "Salvar", exact: true }).click();
 
     await expect(page.getByText("Transação salva com sucesso.")).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Nova transação" })).not.toBeVisible();
+    await expect(page.getByRole("heading", { name: "Nova compra" })).not.toBeVisible();
     await page.waitForLoadState("networkidle");
 
     // Total (R$ 150,00) split across 3 installments of R$ 50,00 each; search forward if the
@@ -246,21 +291,16 @@ test.describe("fatura cartão", () => {
     const row = await rowsForDescription(page, description);
     await expect(row).toBeVisible();
     await expect(row).toContainText("50,00");
-    await expect(row).toContainText("1/3");
+    await expect(row).toContainText("parcela 1 de 3");
 
     await row.getByRole("button", { name: "Ações" }).click();
-    await page.getByRole("button", { name: "Excluir compra" }).click();
+    await page.getByRole("menuitem", { name: "Excluir compra" }).click();
     await expect(page.getByText("Compra excluída.")).toBeVisible();
     await expect(page.getByRole("row").filter({ hasText: description })).toHaveCount(0);
   });
 
   test("split defaults to the active global person filter", async ({ page }) => {
-    const globalPersonSelect = page.locator("header").getByRole("combobox").first();
-    await expect
-      .poll(() => globalPersonSelect.locator("option", { hasText: fixturePersonName }).count())
-      .toBeGreaterThan(0);
-    await globalPersonSelect.selectOption({ label: fixturePersonName });
-    await page.waitForLoadState("networkidle");
+    await chooseGlobalPerson(page, fixturePersonName);
 
     await page.getByRole("button", { name: "Nova compra" }).click();
 
@@ -295,10 +335,10 @@ test.describe("fatura cartão", () => {
     const description = `E2E split default ${Date.now()}`;
     await page.locator("#u-description").fill(description);
     await pickBillingMonth(page);
-    await page.getByRole("button", { name: "Adicionar Compra com Cartão" }).click();
+    await page.getByRole("button", { name: "Salvar", exact: true }).click();
 
     await expect(page.getByText("Transação salva com sucesso.")).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Nova transação" })).not.toBeVisible();
+    await expect(page.getByRole("heading", { name: "Nova compra" })).not.toBeVisible();
     await page.waitForLoadState("networkidle");
 
     // The global filter is still scoped to fixturePersonName, so only their own row is visible
@@ -308,8 +348,7 @@ test.describe("fatura cartão", () => {
     await expect(row).toHaveCount(1);
 
     // Reset the global filter so it doesn't leak into other tests.
-    await globalPersonSelect.selectOption({ label: "Todas as pessoas" });
-    await page.waitForLoadState("networkidle");
+    await chooseGlobalPerson(page, "Casa");
 
     // Clean up via the API rather than the UI: the filtered list view was still settling from
     // the just-reset global filter, which made the "Ações" menu an unreliable click target here.

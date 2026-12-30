@@ -1,9 +1,9 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import "./globals.css";
+import { AppShell } from "@/components/layout/AppShell";
 import { PrivacyProvider } from "@/components/layout/PrivacyProvider";
 import { ThemeProvider } from "@/components/layout/ThemeProvider";
-import { TopNav } from "@/components/layout/TopNav";
 import { Toaster } from "@/components/ui/sonner";
 
 const geistSans = localFont({
@@ -19,11 +19,14 @@ const geistMono = localFont({
 
 export const metadata: Metadata = {
   title: "HomeLedger",
-  description: "Household finance tracker",
+  description: "Finanças da casa",
   manifest: "/manifest.json",
   icons: {
-    icon: "/icons/icon-192x192.png",
-    apple: "/icons/icon-192x192.png",
+    icon: [
+      { url: "/icons/icon.svg", type: "image/svg+xml" },
+      { url: "/icons/icon-192x192.png", sizes: "192x192", type: "image/png" },
+    ],
+    apple: "/icons/apple-touch-icon.png",
   },
   appleWebApp: {
     capable: true,
@@ -32,18 +35,20 @@ export const metadata: Metadata = {
   },
 };
 
+// viewport-fit=cover makes env(safe-area-inset-*) report real values on iOS.
+export const viewport: Viewport = { viewportFit: "cover" };
+
 export default function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en">
+    <html lang="pt-BR">
       <body className={`${geistSans.variable} ${geistMono.variable} antialiased`}>
         <ThemeProvider>
           <PrivacyProvider>
-            <TopNav />
-            <main className="px-4 py-6 md:px-6 md:py-8 max-w-6xl mx-auto">{children}</main>
+            <AppShell>{children}</AppShell>
             <Toaster />
           </PrivacyProvider>
         </ThemeProvider>

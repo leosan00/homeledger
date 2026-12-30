@@ -3,14 +3,14 @@ import type { CreditCardRecord } from "../../../src/domain/entities/CreditCard";
 import type { ICreditCardRefundRepository } from "../../../src/domain/repositories/ICreditCardRefundRepository";
 import type { ICreditCardRepository } from "../../../src/domain/repositories/ICreditCardRepository";
 
-const FIXED_CARD: CreditCardRecord = {
+const CARD: CreditCardRecord = {
   id: "card-1",
   name: "Nubank",
-  closureType: "FIXED",
-  fixedClosureDay: 10,
+  closureDay: 10,
   dueDayOfMonth: 17,
-  closureNextMonth: false,
-  fixedClosurePreviousMonth: false,
+  color: "#0b6544",
+  loyaltyProgramId: null,
+  pointsPerDollar: null,
   createdAt: new Date(),
 };
 
@@ -22,6 +22,7 @@ const BASE_INPUT = {
   amount: 100,
   categoryId: null,
   source: "MANUAL" as const,
+  billingMonth: { year: 2026, month: 6 },
 };
 
 function makeCardRepo(card: CreditCardRecord | null): ICreditCardRepository {
@@ -48,52 +49,30 @@ function makeRefundRepo(): ICreditCardRefundRepository {
 }
 
 describe("createCreditCardRefundUseCase", () => {
-  it("resolves the billing month and persists the refund", async () => {
-    const cardRepo = makeCardRepo(FIXED_CARD);
+  it("persists the refund on the billing month the user picked", async () => {
     const refundRepo = makeRefundRepo();
 
     const result = await createCreditCardRefundUseCase(
       { ...BASE_INPUT, refundDate: new Date("2026-05-04T12:00:00Z") },
       refundRepo,
-      cardRepo,
+      makeCardRepo(CARD),
     );
 
     expect(refundRepo.save).toHaveBeenCalledTimes(1);
-    expect(result.dueYear).toBe(2026);
-    expect(result.dueMonth).toBe(5); // before the 10th closure day -> same month billing
-    expect(result.amount).toBe(100);
+    expect(result).toMatchObject({ dueYear: 2026, dueMonth: 6, amount: 100 });
   });
 
-  it("shifts to the next billing month when the refund date is on/after the closure day", async () => {
-    const cardRepo = makeCardRepo(FIXED_CARD);
+  it("requires a billing month: the card's closing day is not used", async () => {
     const refundRepo = makeRefundRepo();
 
-    const result = await createCreditCardRefundUseCase(
-      { ...BASE_INPUT, refundDate: new Date("2026-05-10T12:00:00Z") },
-      refundRepo,
-      cardRepo,
-    );
-
-    expect(result.dueMonth).toBe(6);
-  });
-
-  it("uses the explicit billing month for a VARIABLE card", async () => {
-    const variableCard: CreditCardRecord = {
-      ...FIXED_CARD,
-      closureType: "VARIABLE",
-      fixedClosureDay: null,
-    };
-    const result = await createCreditCardRefundUseCase(
-      {
-        ...BASE_INPUT,
-        refundDate: new Date("2026-05-04T12:00:00Z"),
-        billingMonth: { year: 2026, month: 7 },
-      },
-      makeRefundRepo(),
-      makeCardRepo(variableCard),
-    );
-
-    expect(result).toMatchObject({ dueYear: 2026, dueMonth: 7 });
+    await expect(
+      createCreditCardRefundUseCase(
+        { ...BASE_INPUT, billingMonth: undefined, refundDate: new Date("2026-05-10T12:00:00Z") },
+        refundRepo,
+        makeCardRepo(CARD),
+      ),
+    ).rejects.toThrow("Billing month is required");
+    expect(refundRepo.save).not.toHaveBeenCalled();
   });
 
   it("throws when the credit card is not found", async () => {
@@ -111,7 +90,7 @@ describe("createCreditCardRefundUseCase", () => {
   });
 
   it("propagates domain validation errors without persisting", async () => {
-    const cardRepo = makeCardRepo(FIXED_CARD);
+    const cardRepo = makeCardRepo(CARD);
     const refundRepo = makeRefundRepo();
 
     await expect(

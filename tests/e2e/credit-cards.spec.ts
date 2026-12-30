@@ -12,48 +12,51 @@ test.describe("cartões de crédito", () => {
 
   test("page loads with header", async ({ page }) => {
     await expect(
-      page.getByRole("heading", { name: "Cartões de Crédito", exact: true }),
+      page.getByRole("heading", { name: "Cartões", exact: true, level: 1 }),
     ).toBeVisible();
-    await expect(page.getByRole("button", { name: "Novo Cartão" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "+ Novo cartão" })).toBeVisible();
   });
 
-  test("novo cartão dialog opens and closes", async ({ page }) => {
-    await page.getByRole("button", { name: "Novo Cartão" }).click();
+  test("novo cartão sheet opens and closes", async ({ page }) => {
+    await page.getByRole("button", { name: "+ Novo cartão" }).click();
 
-    const dialog = page.getByRole("heading", { name: "Novo Cartão de Crédito" });
-    await expect(dialog).toBeVisible();
-    await expect(page.getByLabel("Nome do Cartão")).toBeVisible();
-    await expect(page.getByLabel("Tipo de Fechamento")).toBeVisible();
-    await expect(page.getByLabel("Dia de Fechamento", { exact: true })).toBeVisible();
-    await expect(page.getByLabel("Dia de Vencimento")).toBeVisible();
+    const title = page.getByRole("heading", { name: "Novo cartão", exact: true });
+    await expect(title).toBeVisible();
+    await expect(page.getByLabel("Nome do cartão")).toBeVisible();
+    await expect(page.getByLabel("Dia de fechamento", { exact: true })).toBeVisible();
+    await expect(page.getByLabel("Dia de vencimento")).toBeVisible();
+    await expect(page.getByLabel("Programa de milhas")).toBeVisible();
 
     await page.getByRole("button", { name: "Close", exact: true }).click();
-    await expect(dialog).not.toBeVisible();
+    await expect(title).not.toBeVisible();
   });
 
   test("create and delete a credit card", async ({ page }) => {
-    await page.getByRole("button", { name: "Novo Cartão" }).click();
+    await page.getByRole("button", { name: "+ Novo cartão" }).click();
 
     const name = `E2E Card ${Date.now()}`;
     await page.locator("#cc-name").fill(name);
     await page.locator("#cc-closure-day").fill("10");
     await page.locator("#cc-due-day").fill("20");
+    // The radio is visually hidden (sr-only) behind its swatch; click the swatch like a user.
+    await page.getByTitle("Azul").click();
+    await expect(page.getByLabel("Azul")).toBeChecked();
 
-    await page.getByRole("button", { name: "Adicionar Cartão" }).click();
+    await page.getByRole("button", { name: "Salvar" }).click();
 
     await expect(page.getByText("Cartão criado com sucesso.")).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Novo Cartão de Crédito" })).not.toBeVisible();
+    await expect(page.getByRole("heading", { name: "Novo cartão", exact: true })).not.toBeVisible();
 
-    const cardRow = page.locator(".rounded-xl").filter({ hasText: name });
-    await expect(cardRow).toBeVisible();
-    await expect(cardRow.getByText("Fecha no dia 10")).toBeVisible();
-    await expect(cardRow.getByText("Vence no dia 20")).toBeVisible();
+    const tile = page.getByRole("article", { name });
+    await expect(tile).toBeVisible();
+    await expect(tile.getByText("dia 10")).toBeVisible();
+    await expect(tile.getByText("dia 20")).toBeVisible();
 
-    await cardRow.getByRole("button").click();
+    await tile.getByRole("button", { name: `Ações de ${name}` }).click();
     // Dropdown menu items are portaled to document.body, so query at page level.
-    await page.getByRole("button", { name: "Excluir" }).click();
+    await page.getByRole("menuitem", { name: "Excluir" }).click();
 
     await expect(page.getByText("Cartão excluído.")).toBeVisible();
-    await expect(cardRow).not.toBeVisible();
+    await expect(tile).not.toBeVisible();
   });
 });

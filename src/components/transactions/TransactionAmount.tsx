@@ -2,38 +2,27 @@
 
 import { usePrivacy } from "@/components/layout/PrivacyProvider";
 import { maskCurrency } from "@/lib/maskCurrency";
+import { formatBRL, MINUS } from "@/lib/money";
 
 type TransactionAmountProps = {
   type: string;
   amount: number;
 };
 
+const STYLE: Record<string, { sign: string; className: string }> = {
+  INVESTMENT: { sign: "", className: "text-violet-600" },
+  EXPENSE: { sign: `${MINUS} `, className: "text-expense" },
+  INCOME: { sign: "+ ", className: "text-income" },
+};
+
 export function TransactionAmount({ type, amount }: TransactionAmountProps) {
   const { hidden } = usePrivacy();
-  const fmtCurrency = (value: number) =>
-    maskCurrency(value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" }), hidden);
+  const style = STYLE[type] ?? { sign: "", className: "" };
 
-  switch (type) {
-    case "INVESTMENT":
-      return (
-        <span className="inline-flex items-center gap-1.5 text-violet-600">
-          {fmtCurrency(amount)}
-        </span>
-      );
-
-    case "EXPENSE":
-      return (
-        <span className="inline-flex items-center gap-1.5 text-red-600">{fmtCurrency(amount)}</span>
-      );
-
-    case "INCOME":
-      return (
-        <span className="inline-flex items-center gap-1.5 text-green-600">
-          {fmtCurrency(amount)}
-        </span>
-      );
-
-    default:
-      return <span>{fmtCurrency(amount)}</span>;
-  }
+  return (
+    <span className={`inline-flex items-center tabular-nums whitespace-pre ${style.className}`}>
+      {style.sign && <span data-testid="amount-sign">{style.sign}</span>}
+      <span>{maskCurrency(formatBRL(Math.abs(amount)), hidden)}</span>
+    </span>
+  );
 }

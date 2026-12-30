@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { DuplicateWarning } from "@/components/transactions/DuplicateWarning";
 import { Button } from "@/components/ui/button";
@@ -10,6 +10,7 @@ import { DatePicker } from "@/components/ui/date-picker";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
+import { SheetFooter } from "@/components/ui/sheet";
 import { useCreditCardDuplicateCheck } from "@/hooks/useCreditCardDuplicateCheck";
 import { useCrossEntityDuplicateCheck } from "@/hooks/useCrossEntityDuplicateCheck";
 import { useDuplicateCheck } from "@/hooks/useDuplicateCheck";
@@ -19,6 +20,7 @@ import {
   isCreditFlagActive,
   isInstallmentEntry,
   toCents,
+  useBillingMonth,
   useInstallmentAmounts,
   useSplitRows,
 } from "./unifiedTransactionForm/billing";
@@ -50,10 +52,16 @@ type Props = {
   categories: Category[];
   creditCards: CreditCard[];
   defaultPersonId?: string;
-  onSuccess?: () => void;
+  onSuccess?: (result: { addAnother: boolean }) => void;
   editMode?: EditMode;
   initialValues?: InitialValues;
   allowedTypes?: FormType[];
+  /** Controls the type from outside (the Transações sheet has its own toggle); hides the form's. */
+  type?: FormType;
+  /** Sheet mode: shows a Cancelar button in the pinned footer. */
+  onCancel?: () => void;
+  /** Sheet mode: adds "Salvar e adicionar outra", which resets the form instead of closing. */
+  allowAddAnother?: boolean;
 };
 
 export function UnifiedTransactionForm({
@@ -65,13 +73,16 @@ export function UnifiedTransactionForm({
   editMode,
   initialValues,
   allowedTypes,
+  type: controlledType,
+  onCancel,
+  allowAddAnother = false,
 }: Props) {
   const router = useRouter();
   const today = new Date().toISOString().split("T")[0];
   const isEditMode = editMode !== undefined;
 
   const initial = getInitialFormState(initialValues, defaultPersonId, today);
-  const [type, setType] = useState<FormType>(initial.type);
+  const addAnotherRef = useRef(false);
   const [personId, setPersonId] = useState(initial.personId);
   const amounts = useInstallmentAmounts(initial.amount);
   const { amount, installmentAmount, numberOfInstallments } = amounts;
@@ -85,8 +96,12 @@ export function UnifiedTransactionForm({
   const [loading, setLoading] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
 
-  // No date-based default: the user always picks the fatura (edits start on the current one).
-  const [billingMonth, setBillingMonth] = useState(initial.billingMonth);
+  // Suggested from the card's closing day for new purchases; edits start on the current fatura.
+  const { billingMonth, setBillingMonth, resetBillingMonth } = useBillingMonth(
+    date,
+    creditCards.find((c) => c.id === creditCardId),
+    initial.billingMonth,
+  );
   const splitTotalCents = toCents(amount);
   const {
     splitMode,
@@ -100,6 +115,7 @@ export function UnifiedTransactionForm({
     isValid: isSplitValid,
     reset: resetSplit,
   } = useSplitRows(splitTotalCents, personId);
+  const [type, setType] = useFormType(initial.type, controlledType, resetSplit);
   const isCreditSplit = isCreditFlagActive(type, isEditMode, splitMode);
   const showInstallmentFields = isInstallmentEntry(type, isEditMode);
 
@@ -134,7 +150,7 @@ export function UnifiedTransactionForm({
   );
 
   function reset() {
-    setPersonId("");
+    setPersonId(defaultPersonId);
     amounts.reset();
     setDate(today);
     setCategoryId("");
@@ -142,7 +158,7 @@ export function UnifiedTransactionForm({
     setPaymentMethod("CASH");
     setSource("SALARY");
     setCreditCardId("");
-    setBillingMonth("");
+    resetBillingMonth();
     resetSplit();
     setRefreshKey((k) => k + 1);
   }
@@ -201,7 +217,7 @@ export function UnifiedTransactionForm({
     }
     router.refresh();
     toast.success("Transação salva com sucesso.");
-    onSuccess?.();
+    onSuccess?.({ addAnother: addAnotherRef.current });
   }
 
   const typeLabels: Record<FormType, string> = {
@@ -212,8 +228,8 @@ export function UnifiedTransactionForm({
   const { amountLabel, dateLabel } = getFieldLabels(type);
 
   return (
-    <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-      {!isEditMode && (
+    <form onSubmit={handleSubmit} className="flex flex-1 flex-col gap-4">
+      {!isEditMode && !controlledType && (
         <TypeToggle
           allowedTypes={allowedTypes}
           type={type}
@@ -280,6 +296,7 @@ export function UnifiedTransactionForm({
           creditCardId={creditCardId}
           setCreditCardId={(id) => {
             setCreditCardId(id);
+            resetBillingMonth();
           }}
           creditCards={creditCards}
           numberOfInstallments={numberOfInstallments}
@@ -323,9 +340,102 @@ export function UnifiedTransactionForm({
         />
       )}
 
-      <Button type="submit" disabled={isSubmitDisabled(loading, splitMode, isSplitValid)}>
-        {getSubmitButtonLabel(loading, isEditMode, typeLabels[type])}
-      </Button>
+      <FormActions
+        disabled={isSubmitDisabled(loading, splitMode, isSplitValid)}
+        submitLabel={getSubmitButtonLabel(loading, isEditMode, typeLabels[type])}
+        onCancel={onCancel}
+        allowAddAnother={allowAddAnother}
+        isEditMode={isEditMode}
+        onIntent={(addAnother) => {
+          addAnotherRef.current = addAnother;
+        }}
+      />
     </form>
+  );
+}
+
+/**
+ * The form's type: its own toggle's state, or the one given by the caller. Leaving "credit"
+ * drops any split, which only exists for card purchases.
+ */
+function useFormType(
+  initialType: FormType,
+  controlledType: FormType | undefined,
+  onLeaveCredit: () => void,
+) {
+  const [ownType, setOwnType] = useState<FormType>(initialType);
+  const type = controlledType ?? ownType;
+  const [prevType, setPrevType] = useState(type);
+  if (type !== prevType) {
+    setPrevType(type);
+    if (type !== "credit") onLeaveCredit();
+  }
+  return [type, setOwnType] as const;
+}
+
+function sheetLabel(submitLabel: string): string {
+  return submitLabel.startsWith("Adicionando") ? "Salvando…" : "Salvar";
+}
+
+function FormActions({
+  disabled,
+  submitLabel,
+  onCancel,
+  allowAddAnother: allowed,
+  isEditMode,
+  onIntent,
+}: {
+  disabled: boolean;
+  submitLabel: string;
+  onCancel?: () => void;
+  allowAddAnother: boolean;
+  isEditMode: boolean;
+  onIntent: (addAnother: boolean) => void;
+}) {
+  const allowAddAnother = allowed && !isEditMode;
+  // In the sheet the footer is tight and the sheet's title already names the entry.
+  const label = onCancel && !isEditMode ? sheetLabel(submitLabel) : submitLabel;
+  const submit = (
+    <Button
+      type="submit"
+      disabled={disabled}
+      onClick={() => onIntent(false)}
+      className={onCancel ? "h-11 flex-1 sm:h-9 sm:flex-none" : undefined}
+    >
+      {label}
+    </Button>
+  );
+  if (!onCancel && !allowAddAnother) return submit;
+  return (
+    <SheetFooter>
+      {onCancel && (
+        <Button
+          type="button"
+          variant="outline"
+          onClick={onCancel}
+          className="hidden sm:inline-flex"
+        >
+          Cancelar
+        </Button>
+      )}
+      <span className="hidden flex-1 sm:block" />
+      {allowAddAnother && (
+        // Not a submit button: Enter in a field submits through the form's first submit button,
+        // and that must be the plain save.
+        <Button
+          type="button"
+          variant="outline"
+          disabled={disabled}
+          onClick={(e) => {
+            onIntent(true);
+            e.currentTarget.form?.requestSubmit();
+          }}
+          className="h-11 sm:h-9"
+        >
+          Salvar e adicionar outra
+        </Button>
+      )}
+      {submit}
+    </SheetFooter>
   );
 }

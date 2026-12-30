@@ -10,6 +10,10 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
     if (typeof body.name !== "string" || !body.name.trim()) {
       return Response.json({ error: "name is required" }, { status: 400 });
     }
+    const hasBudget = "monthlyBudget" in body;
+    if (hasBudget && body.monthlyBudget !== null && typeof body.monthlyBudget !== "number") {
+      return Response.json({ error: "monthlyBudget must be a number or null" }, { status: 400 });
+    }
     const { category } = createRepositories();
     const result = await updateCategoryUseCase(
       {
@@ -17,6 +21,7 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
         name: body.name,
         parentId: body.parentId ?? null,
         householdId: "default",
+        ...(hasBudget && { monthlyBudget: body.monthlyBudget }),
       },
       category,
     );

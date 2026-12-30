@@ -4,6 +4,8 @@ export interface CategoryRecord {
   parentId: string | null;
   level: number;
   householdId: string;
+  /** Optional monthly spending target; only category groups (roots) carry one. */
+  monthlyBudget?: number | null;
   createdAt: Date;
 }
 

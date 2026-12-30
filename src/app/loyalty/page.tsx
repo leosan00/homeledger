@@ -1,91 +1,35 @@
 import { cookies } from "next/headers";
 import { LoyaltyPageClient } from "@/components/loyalty/LoyaltyPageClient";
+import type { LoyaltyOverviewData } from "@/components/loyalty/loyaltyOverview.types";
 
 const BASE = process.env.NEXT_PUBLIC_BASE_URL ?? "http://localhost:3000";
 
-type LoyaltyProgramRecord = {
-  id: string;
-  name: string;
-  type: string;
-  color: string;
-  createdAt: string;
-  updatedAt: string;
-};
-
-type Transfer = {
-  id: string;
-  fromProgramId: string;
-  toProgramId: string;
-  pointsSent: number;
-  pointsReceived: number;
-  transferDate: string;
-  description: string | null;
-};
-
-async function getLoyaltyPrograms(): Promise<LoyaltyProgramRecord[]> {
-  const res = await fetch(`${BASE}/api/loyalty/programs`, { cache: "no-store" });
-  if (!res.ok) return [];
-  const data = await res.json();
-  return data.programs ?? [];
-}
-
-async function getTransfers(): Promise<Transfer[]> {
-  const res = await fetch(`${BASE}/api/loyalty/transfers`, { cache: "no-store" });
-  if (!res.ok) return [];
-  const data = await res.json();
-  return data.transfers ?? [];
-}
-
-type Summary = {
-  currentBalance: number;
-  totalInvested: number;
-  totalPurchasedPoints: number;
-  avgCostPer1kPoints: number;
-  totalValueRedeemed: number;
-  totalExpired: number;
-  overallRoi: number | null;
-};
-
-const EMPTY_SUMMARY: Summary = {
-  currentBalance: 0,
-  totalInvested: 0,
-  totalPurchasedPoints: 0,
-  avgCostPer1kPoints: 0,
-  totalValueRedeemed: 0,
-  totalExpired: 0,
-  overallRoi: null,
-};
-
-async function getProgramSummary(id: string, personId?: string): Promise<Summary> {
-  const url = new URL(`${BASE}/api/loyalty/programs/${id}/report`);
+async function getOverview(personId: string): Promise<LoyaltyOverviewData> {
+  const now = new Date();
+  const url = new URL(`${BASE}/api/loyalty/overview`);
+  url.searchParams.set("year", String(now.getFullYear()));
+  url.searchParams.set("month", String(now.getMonth() + 1));
   if (personId) url.searchParams.set("personId", personId);
   const res = await fetch(url.toString(), { cache: "no-store" });
-  if (!res.ok) return EMPTY_SUMMARY;
+  const empty: LoyaltyOverviewData = {
+    year: now.getFullYear(),
+    month: now.getMonth() + 1,
+    usdBrlRate: 0,
+    estimatedTotal: 0,
+    programs: [],
+    cardAccrual: [],
+    expiry: null,
+    recent: [],
+    transfers: [],
+  };
+  if (!res.ok) return empty;
   const data = await res.json();
-  return { ...EMPTY_SUMMARY, ...data.summary };
+  return data.overview ?? empty;
 }
 
 export default async function LoyaltyPage() {
   const cookieStore = await cookies();
-  const globalPersonId = cookieStore.get("global-person-id")?.value ?? "";
-
-  const [programs, transfers] = await Promise.all([getLoyaltyPrograms(), getTransfers()]);
-
-  const summaries = Object.fromEntries(
-    await Promise.all(
-      programs.map(
-        async (p) =>
-          [p.id, await getProgramSummary(p.id, globalPersonId || undefined)] as [string, Summary],
-      ),
-    ),
-  );
-
-  return (
-    <LoyaltyPageClient
-      programs={programs}
-      transfers={transfers}
-      summaries={summaries}
-      personId={globalPersonId || undefined}
-    />
-  );
+  const personId = cookieStore.get("global-person-id")?.value ?? "";
+  const overview = await getOverview(personId);
+  return <LoyaltyPageClient overview={overview} personId={personId || undefined} />;
 }

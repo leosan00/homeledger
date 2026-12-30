@@ -54,7 +54,7 @@ export async function createInstallmentPurchaseUseCase(
   const card = await creditCardRepo.findById(input.creditCardId);
   if (!card) throw new Error("Credit card not found");
 
-  const firstDue = resolveBillingMonth(card, input.purchaseDate, input.billingMonth);
+  const firstDue = resolveBillingMonth(input.billingMonth);
 
   const dateStr = input.purchaseDate.toISOString().slice(0, 10);
   const peopleToCheck = input.splits ? input.splits.map((s) => s.personId) : [input.personId];

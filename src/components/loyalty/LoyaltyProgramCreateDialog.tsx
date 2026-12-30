@@ -1,6 +1,6 @@
 "use client";
 
-import { Dialog } from "@/components/ui/dialog";
+import { Sheet } from "@/components/ui/sheet";
 import { LoyaltyProgramForm } from "./LoyaltyProgramForm";
 
 type Props = {
@@ -9,10 +9,11 @@ type Props = {
   onSuccess: () => void;
 };
 
+/** Side panel to add a loyalty program. */
 export function LoyaltyProgramCreateDialog({ open, onClose, onSuccess }: Props) {
   return (
-    <Dialog open={open} onClose={onClose} title="Novo Programa de Milhas">
+    <Sheet open={open} onClose={onClose} title="Novo programa">
       <LoyaltyProgramForm onSuccess={onSuccess} />
-    </Dialog>
+    </Sheet>
   );
 }

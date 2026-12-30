@@ -12,6 +12,7 @@ import { PrismaCreditCardRepository } from "../../../infrastructure/repositories
 import { PrismaLoyaltyProgramRepository } from "../../../infrastructure/repositories/PrismaLoyaltyProgramRepository";
 import { PrismaLoyaltyTransactionRepository } from "../../../infrastructure/repositories/PrismaLoyaltyTransactionRepository";
 import { PrismaLoyaltyTransferRepository } from "../../../infrastructure/repositories/PrismaLoyaltyTransferRepository";
+import { PrismaMerchantHistoryRepository } from "../../../infrastructure/repositories/PrismaMerchantHistoryRepository";
 import { PrismaPendingTransactionRepository } from "../../../infrastructure/repositories/PrismaPendingTransactionRepository";
 import { PrismaPersonRepository } from "../../../infrastructure/repositories/PrismaPersonRepository";
 import { PrismaRecurringTransactionRepository } from "../../../infrastructure/repositories/PrismaRecurringTransactionRepository";
@@ -31,6 +32,7 @@ export function createRepositories() {
       [new MerchantRuleCategorizer(), new MerchantHistoryCategorizer()],
       upsertMerchantHistory,
     ),
+    merchantHistory: new PrismaMerchantHistoryRepository(prisma),
     transaction: new PrismaTransactionRepository(prisma),
     creditCardPurchase: new PrismaCreditCardPurchaseRepository(prisma),
     creditCardRefund: new PrismaCreditCardRefundRepository(prisma),

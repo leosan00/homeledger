@@ -1,5 +1,8 @@
-export type BillSortKey = "description" | "amount" | "date";
-export type BillSortDir = "asc" | "desc";
+/** The card's informational closing and due days. */
+export type BillCardRules = {
+  closureDay: number | null;
+  dueDayOfMonth: number | null;
+};
 
 export type BillInstallmentItem = {
   id: string;
@@ -21,10 +24,7 @@ export type Category = { id: string; name: string; parentId: string | null };
 export type CreditCardFull = {
   id: string;
   name: string;
-  closureType: "FIXED" | "VARIABLE";
-  fixedClosureDay: number | null;
-  fixedClosurePreviousMonth: boolean;
-  closureNextMonth: boolean;
+  closureDay: number | null;
 };
 
 export type PurchaseRecord = {
@@ -51,8 +51,8 @@ export type RefundItem = {
 };
 
 export type BillEntry = {
-  card: { id: string; name: string };
-  dueDayOfMonth: number;
+  card: { id: string; name: string } & BillCardRules;
+  dueDayOfMonth: number | null;
   installments: BillInstallmentItem[];
   refunds: RefundItem[];
   total: number;

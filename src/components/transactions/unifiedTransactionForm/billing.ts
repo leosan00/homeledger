@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { suggestBillingMonth } from "@/domain/services/suggestBillingMonth";
 import { formatAmountBR, parseCurrencyBR } from "@/lib/utils";
 
 export type FormType = "expense" | "income" | "credit";
@@ -6,10 +7,8 @@ export type FormType = "expense" | "income" | "credit";
 export type CreditCard = {
   id: string;
   name: string;
-  closureType: "FIXED" | "VARIABLE";
-  fixedClosureDay: number | null;
-  fixedClosurePreviousMonth: boolean;
-  closureNextMonth: boolean;
+  /** Closing day: when set, the bill of a new purchase is suggested from it. */
+  closureDay?: number | null;
 };
 
 export const MONTH_NAMES_PT = [
@@ -27,32 +26,14 @@ export const MONTH_NAMES_PT = [
   "Dez",
 ];
 
-/** "YYYY-MM" of the bill a purchase lands on when the user does not pick one. */
-export function defaultBillingMonth(date: string, card: CreditCard | undefined): string {
-  if (!date) return "";
-  const d = new Date(`${date}T00:00:00Z`);
-  const purchaseDay = d.getUTCDate();
-  const purchaseYear = d.getUTCFullYear();
-  const purchaseMonth = d.getUTCMonth() + 1;
-  if (!card || card.closureType === "VARIABLE" || card.fixedClosureDay == null) {
-    return toBillingMonthValue(purchaseYear, purchaseMonth);
-  }
-  const closureDay = card.fixedClosureDay;
-
-  const shiftNext =
-    card.fixedClosurePreviousMonth || (!card.closureNextMonth && purchaseDay >= closureDay);
-  if (!shiftNext) return toBillingMonthValue(purchaseYear, purchaseMonth);
-
-  const shiftBy = card.fixedClosurePreviousMonth && purchaseDay >= closureDay ? 2 : 1;
-  const absolute = purchaseYear * 12 + (purchaseMonth - 1) + shiftBy;
-  return toBillingMonthValue(Math.floor(absolute / 12), (absolute % 12) + 1);
-}
-
-/** Billing month the user picked, falling back to the card's default for the date. */
-export function useBillingMonth(date: string, card: CreditCard | undefined) {
-  const [override, setOverride] = useState("");
+/**
+ * The bill of a card purchase: what the user picked, else the one suggested from the card's
+ * closing day for the purchase date ("" when the card has none, so the user must pick).
+ */
+export function useBillingMonth(date: string, card: CreditCard | undefined, initial = "") {
+  const [override, setOverride] = useState(initial);
   return {
-    billingMonth: override || defaultBillingMonth(date, card),
+    billingMonth: override || suggestBillingMonth(date, card?.closureDay ?? null),
     setBillingMonth: setOverride,
     resetBillingMonth: () => setOverride(""),
   };

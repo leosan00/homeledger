@@ -11,6 +11,7 @@ import { DatePicker } from "@/components/ui/date-picker";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
+import { SheetFooter } from "@/components/ui/sheet";
 import { useDuplicateCheck } from "@/hooks/useDuplicateCheck";
 import { parseCurrencyBR } from "@/lib/utils";
 
@@ -22,11 +23,14 @@ export function InvestmentForm({
   categories,
   defaultPersonId = "",
   onSuccess,
+  onCancel,
 }: {
   people: Person[];
   categories: Category[];
   defaultPersonId?: string;
   onSuccess?: () => void;
+  /** Sheet mode: pins Cancelar and the submit button to the sheet's footer. */
+  onCancel?: () => void;
 }) {
   const router = useRouter();
   const today = new Date().toISOString().split("T")[0];
@@ -80,7 +84,7 @@ export function InvestmentForm({
   }
 
   return (
-    <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+    <form onSubmit={handleSubmit} className="flex flex-1 flex-col gap-4">
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="inv-person">Pessoa</Label>
         <Select
@@ -119,9 +123,28 @@ export function InvestmentForm({
         />
       </div>
       <DuplicateWarning match={isDuplicate} />
+      <InvestmentActions loading={loading} onCancel={onCancel} />
+    </form>
+  );
+}
+
+function InvestmentActions({ loading, onCancel }: { loading: boolean; onCancel?: () => void }) {
+  if (!onCancel) {
+    return (
       <Button type="submit" disabled={loading}>
         {loading ? "Adicionando…" : "Adicionar Investimento"}
       </Button>
-    </form>
+    );
+  }
+  return (
+    <SheetFooter>
+      <Button type="button" variant="outline" onClick={onCancel} className="hidden sm:inline-flex">
+        Cancelar
+      </Button>
+      <span className="hidden flex-1 sm:block" />
+      <Button type="submit" disabled={loading} className="h-11 flex-1 sm:h-9 sm:flex-none">
+        {loading ? "Salvando…" : "Salvar"}
+      </Button>
+    </SheetFooter>
   );
 }

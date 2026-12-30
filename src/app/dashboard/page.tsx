@@ -1,35 +1,38 @@
 import { cookies } from "next/headers";
-import Link from "next/link";
-import { AnnualReportSection } from "@/components/dashboard/AnnualReportSection";
-import { CategoryBreakdownChart } from "@/components/dashboard/CategoryBreakdownChart";
-import { IncomeExpenseBalanceCard } from "@/components/dashboard/IncomeExpenseBalanceCard";
-import { InvestmentOverviewCard } from "@/components/dashboard/InvestmentOverviewCard";
-import { MonthlyExpensesCard } from "@/components/dashboard/MonthlyExpensesCard";
-import { MonthlySummaryCard } from "@/components/dashboard/MonthlySummaryCard";
+import { AnnualSummaryPanel } from "@/components/dashboard/AnnualSummaryPanel";
+import { CategoryBreakdown } from "@/components/dashboard/CategoryBreakdown";
+import { InvestmentsPanel } from "@/components/dashboard/InvestmentsPanel";
+import { MonthBalance } from "@/components/dashboard/MonthBalance";
+import { MonthByMonth } from "@/components/dashboard/MonthByMonth";
+import { Panel } from "@/components/dashboard/Panel";
+import { PendingReviewBanner } from "@/components/dashboard/PendingReviewBanner";
+import { buildPersonSeries, type PersonRef } from "@/components/dashboard/personSeries";
 import { RetryButton } from "@/components/dashboard/RetryButton";
 import { YearNav } from "@/components/dashboard/YearNav";
 import { MonthNav } from "@/components/monthly-view/MonthNav";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { PageHeader } from "@/components/ui/page-header";
-import { Separator } from "@/components/ui/separator";
+import type { AnnualReportResult } from "@/domain/services/AnnualReport";
 
 type Category = { id: string; name: string; parentId: string | null };
-type Person = { id: string; name: string };
 
 const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL ?? "http://localhost:3000";
-
-async function getPeople(): Promise<Person[]> {
-  const res = await fetch(`${BASE_URL}/api/people`, { cache: "no-store" });
-  if (!res.ok) return [];
-  const data = await res.json();
-  return data.people ?? [];
-}
 
 async function getCategories(): Promise<Category[]> {
   const res = await fetch(`${BASE_URL}/api/categories`, { cache: "no-store" });
   if (!res.ok) return [];
   const data = await res.json();
   return data.categories;
+}
+
+async function getPeople(): Promise<PersonRef[]> {
+  const res = await fetch(`${BASE_URL}/api/people`, { cache: "no-store" });
+  if (!res.ok) return [];
+  const data = await res.json();
+  return data.people ?? [];
+}
+
+/** People are only needed for the household view's per-person charts. */
+function loadPeople(selectedPersonId: string): Promise<PersonRef[]> {
+  return selectedPersonId ? Promise.resolve([]) : getPeople();
 }
 
 async function getMonthlyView(year: number, month: number, personId?: string) {
@@ -46,7 +49,10 @@ async function getMonthlyView(year: number, month: number, personId?: string) {
   return res.json();
 }
 
-async function getAnnualReport(year: number, personId?: string) {
+async function getAnnualReport(
+  year: number,
+  personId?: string,
+): Promise<AnnualReportResult | null> {
   const params = new URLSearchParams({ year: String(year) });
   if (personId) params.set("personId", personId);
   const res = await fetch(`${BASE_URL}/api/annual-report?${params.toString()}`, {
@@ -62,102 +68,104 @@ type SearchParams = {
   monthMonth?: string;
 };
 
+/**
+ * One year for the whole page: the year and month navs keep both params equal, and an older
+ * link with only one of them still lines the two sections up.
+ */
+function resolvePeriod(searchParams: SearchParams, now: Date) {
+  const yearParam = searchParams.annualYear ?? searchParams.monthYear;
+  const annualYear = yearParam ? parseInt(yearParam, 10) : now.getFullYear();
+  const monthMonth = searchParams.monthMonth
+    ? parseInt(searchParams.monthMonth, 10)
+    : now.getMonth() + 1;
+  return { annualYear, monthYear: annualYear, monthMonth };
+}
+
 export default async function DashboardPage({ searchParams }: { searchParams: SearchParams }) {
   const now = new Date();
   const globalPersonId = cookies().get("global-person-id")?.value ?? "";
 
-  const annualYear = searchParams.annualYear
-    ? parseInt(searchParams.annualYear, 10)
-    : now.getFullYear();
+  const { annualYear, monthYear, monthMonth } = resolvePeriod(searchParams, now);
 
-  const monthYear = searchParams.monthYear
-    ? parseInt(searchParams.monthYear, 10)
-    : now.getFullYear();
-  const monthMonth = searchParams.monthMonth
-    ? parseInt(searchParams.monthMonth, 10)
-    : now.getMonth() + 1;
-
-  const [categories, { transactions, installments }, annualReport, people] = await Promise.all([
+  const [people, categories, { transactions, installments }, annualReport] = await Promise.all([
+    loadPeople(globalPersonId),
     getCategories(),
     getMonthlyView(monthYear, monthMonth, globalPersonId || undefined),
     getAnnualReport(annualYear, globalPersonId || undefined),
-    getPeople(),
   ]);
+  // "Casa" (no person picked): the charts split each bar by person.
+  const series = buildPersonSeries(people, globalPersonId);
+  const highlightMonth = annualYear === now.getFullYear() ? now.getMonth() + 1 : null;
 
   return (
-    <div className="flex flex-col gap-8">
-      <PageHeader eyebrow="Visão Geral" title="Dashboard" description="Resumo financeiro geral" />
-      <Card>
-        <CardHeader>
-          <div className="flex items-center justify-between flex-wrap gap-3">
-            <CardTitle>Relatório Anual</CardTitle>
-            <YearNav year={annualYear} />
-          </div>
-        </CardHeader>
-        <CardContent>
-          {annualReport ? (
-            <AnnualReportSection report={annualReport} />
-          ) : (
-            <div className="flex items-center justify-between gap-3 flex-wrap">
-              <p className="text-muted-foreground text-sm">Falha ao carregar relatório anual.</p>
-              <RetryButton />
-            </div>
-          )}
-        </CardContent>
-      </Card>
-      {annualReport && (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <MonthlyExpensesCard
-            months={annualReport.months}
-            people={people}
-            globalPersonId={globalPersonId}
-          />
-          <IncomeExpenseBalanceCard
-            months={annualReport.months}
-            people={people}
-            globalPersonId={globalPersonId}
-          />
-          <InvestmentOverviewCard
+    <div className="flex flex-col gap-5 sm:gap-7">
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-[22px] font-semibold tracking-tight sm:text-2xl">Visão geral</h1>
+        <YearNav year={annualYear} />
+      </header>
+
+      {annualReport ? (
+        <div className="flex flex-wrap items-stretch gap-4 sm:gap-5">
+          <AnnualSummaryPanel report={annualReport} />
+          <InvestmentsPanel
+            year={annualYear}
             months={annualReport.months}
             totalInvestments={annualReport.totalInvestments}
-            people={people}
-            globalPersonId={globalPersonId}
+            totalIncome={annualReport.totalIncome}
+            highlightMonth={highlightMonth}
+            series={series}
           />
         </div>
+      ) : (
+        <Panel className="flex-row flex-wrap items-center justify-between">
+          <p className="text-sm text-muted-foreground">Falha ao carregar o resumo do ano.</p>
+          <RetryButton />
+        </Panel>
       )}
-      <Card>
-        <CardHeader>
-          <div className="flex items-center justify-between flex-wrap gap-3">
-            <CardTitle>Resumo do Mês</CardTitle>
-            <MonthNav
-              year={monthYear}
-              month={monthMonth}
-              paramPrefix="month"
-              basePath="/dashboard"
+
+      <Panel aria-labelledby="monthly-title" className="gap-[18px] sm:gap-[22px]">
+        <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
+          <h2
+            id="monthly-title"
+            className="text-[15px] font-semibold text-muted-foreground sm:text-base"
+          >
+            Gastos mensais
+          </h2>
+          <MonthNav
+            year={monthYear}
+            month={monthMonth}
+            paramPrefix="month"
+            basePath="/dashboard"
+            linkedYearParam="annualYear"
+            labelClassName="flex-1 select-none text-center text-xl font-semibold tracking-tight sm:mx-2 sm:flex-none sm:min-w-44"
+          />
+        </div>
+        <MonthBalance transactions={transactions} installments={installments} />
+        <PendingReviewBanner />
+        {annualReport && (
+          <>
+            <hr className="m-0 border-0 border-t border-border" />
+            <MonthByMonth
+              year={annualYear}
+              months={annualReport.months}
+              totals={{
+                income: annualReport.totalIncome,
+                expenses: annualReport.totalExpenses,
+                balance: annualReport.totalBalance,
+              }}
+              highlightMonth={highlightMonth}
+              series={series}
             />
-          </div>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-6">
-          <MonthlySummaryCard transactions={transactions} installments={installments} />
-          <Separator />
-          <div className="flex flex-col gap-4">
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-semibold tracking-tight">Despesas por Categoria</h3>
-              <Link
-                href="/transactions"
-                className="text-sm text-muted-foreground hover:text-foreground transition-colors rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                Ver transações →
-              </Link>
-            </div>
-            <CategoryBreakdownChart
-              transactions={transactions}
-              installments={installments}
-              categories={categories}
-            />
-          </div>
-        </CardContent>
-      </Card>
+          </>
+        )}
+        <hr className="m-0 border-0 border-t border-border" />
+        <CategoryBreakdown
+          transactions={transactions}
+          installments={installments}
+          categories={categories}
+          series={series}
+        />
+      </Panel>
     </div>
   );
 }

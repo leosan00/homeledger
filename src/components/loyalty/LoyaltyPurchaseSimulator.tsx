@@ -30,6 +30,8 @@ type Props = {
   program: SimulatorProgram;
   summary: SimulatorSummary;
   onClose: () => void;
+  /** Shown above the inputs, e.g. a program picker; the title then drops the program name. */
+  picker?: React.ReactNode;
 };
 
 const INPUT_CLASS =
@@ -191,7 +193,7 @@ function SimulationResult({ sim, program, avgRedeemValuePer1k, hidden }: ResultP
   );
 }
 
-export function LoyaltyPurchaseSimulator({ open, program, summary, onClose }: Props) {
+export function LoyaltyPurchaseSimulator({ open, program, summary, onClose, picker }: Props) {
   const { hidden } = usePrivacy();
   const [points, setPoints] = useState("");
   const [paid, setPaid] = useState("");
@@ -211,8 +213,13 @@ export function LoyaltyPurchaseSimulator({ open, program, summary, onClose }: Pr
   );
 
   return (
-    <Dialog open={open} onClose={onClose} title={`Simular compra — ${program.name}`}>
+    <Dialog
+      open={open}
+      onClose={onClose}
+      title={picker ? "Simular compra de milhas" : `Simular compra — ${program.name}`}
+    >
       <div className="flex flex-col gap-5">
+        {picker}
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div className="flex flex-col gap-1.5">
             <label className="text-sm font-medium" htmlFor="sim-points">

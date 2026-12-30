@@ -14,7 +14,7 @@ import type { BillingMonth } from "../../domain/services/InstallmentPurchase";
 import { createExpenseUseCase } from "./CreateExpenseUseCase";
 import { createInstallmentPurchaseUseCase } from "./CreateInstallmentPurchaseUseCase";
 
-type Input = {
+export type ConfirmPendingTransactionInput = {
   /** Id of the pending purchase being confirmed. */
   id: string;
   /** Id for the expense or credit card purchase that confirming creates. */
@@ -53,7 +53,7 @@ async function claimPending(
 async function createCreditPurchase(
   pending: PendingTransactionRecord,
   creditCardId: string,
-  input: Input,
+  input: ConfirmPendingTransactionInput,
   deps: Deps,
 ) {
   if (input.categoryId !== null) {
@@ -78,7 +78,7 @@ async function createCreditPurchase(
 
 async function createRecord(
   pending: PendingTransactionRecord,
-  input: Input,
+  input: ConfirmPendingTransactionInput,
   deps: Deps,
 ): Promise<Result> {
   if (input.creditCardId) {
@@ -114,7 +114,10 @@ async function learnCategory(
   }
 }
 
-export async function confirmPendingTransactionUseCase(input: Input, deps: Deps): Promise<Result> {
+export async function confirmPendingTransactionUseCase(
+  input: ConfirmPendingTransactionInput,
+  deps: Deps,
+): Promise<Result> {
   const pending = await claimPending(input.id, "CONFIRMED", deps.pending);
 
   let result: Result;

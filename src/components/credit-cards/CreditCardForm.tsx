@@ -6,180 +6,258 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
-
-type CreditCard = {
-  id: string;
-  name: string;
-  closureType: "FIXED" | "VARIABLE";
-  fixedClosureDay: number | null;
-  fixedClosurePreviousMonth: boolean;
-  dueDayOfMonth: number;
-  closureNextMonth: boolean;
-};
+import { SheetFooter } from "@/components/ui/sheet";
+import { cn } from "@/lib/utils";
+import { CARD_COLORS, type CreditCardItem, type LoyaltyProgramOption } from "./creditCard.types";
 
 type Props = {
-  card?: CreditCard;
+  card?: CreditCardItem;
+  loyaltyPrograms: LoyaltyProgramOption[];
   onSaved: () => void;
   onCancel: () => void;
 };
 
-function resolveCreditCardEndpoint(card: CreditCard | undefined): { url: string; method: string } {
-  return card
-    ? { url: `/api/credit-cards/${card.id}`, method: "PUT" }
-    : { url: "/api/credit-cards", method: "POST" };
-}
-
-function buildCreditCardPayload(fields: {
+type Fields = {
   name: string;
-  closureType: "FIXED" | "VARIABLE";
-  fixedClosureDay: string;
-  fixedClosurePreviousMonth: boolean;
+  closureDay: string;
   dueDayOfMonth: string;
-  closureNextMonth: boolean;
-}) {
+  color: string;
+  loyaltyProgramId: string;
+  pointsPerDollar: string;
+};
+
+function initialFields(card: CreditCardItem | undefined): Fields {
   return {
-    name: fields.name,
-    closureType: fields.closureType,
-    fixedClosureDay: fields.closureType === "FIXED" ? parseInt(fields.fixedClosureDay, 10) : null,
-    fixedClosurePreviousMonth:
-      fields.closureType === "FIXED" ? fields.fixedClosurePreviousMonth : false,
-    dueDayOfMonth: parseInt(fields.dueDayOfMonth, 10),
-    closureNextMonth: fields.closureType === "FIXED" ? fields.closureNextMonth : false,
+    name: card?.name ?? "",
+    closureDay: String(card?.closureDay ?? ""),
+    dueDayOfMonth: String(card?.dueDayOfMonth ?? ""),
+    color: card?.color ?? CARD_COLORS[0].value,
+    loyaltyProgramId: card?.loyaltyProgramId ?? "",
+    pointsPerDollar:
+      card?.pointsPerDollar == null ? "" : String(card.pointsPerDollar).replace(".", ","),
   };
 }
 
-function submitButtonLabel(loading: boolean, isEdit: boolean): string {
-  if (loading) return "Salvando…";
-  return isEdit ? "Atualizar" : "Adicionar Cartão";
+function parsePoints(value: string): number | null {
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  return Number(trimmed.replace(",", "."));
 }
 
-export function CreditCardForm({ card, onSaved, onCancel }: Props) {
-  const [name, setName] = useState(card?.name ?? "");
-  const [closureType, setClosureType] = useState<"FIXED" | "VARIABLE">(
-    card?.closureType ?? "FIXED",
-  );
-  const [fixedClosureDay, setFixedClosureDay] = useState(String(card?.fixedClosureDay ?? ""));
-  const [dueDayOfMonth, setDueDayOfMonth] = useState(String(card?.dueDayOfMonth ?? ""));
-  const [fixedClosurePreviousMonth, setFixedClosurePreviousMonth] = useState(
-    card?.fixedClosurePreviousMonth ?? false,
-  );
-  const [closureNextMonth, setClosureNextMonth] = useState(card?.closureNextMonth ?? false);
+function parseDay(value: string): number | null {
+  const day = parseInt(value, 10);
+  return Number.isFinite(day) ? day : null;
+}
+
+function buildCreditCardPayload(fields: Fields) {
+  const loyaltyProgramId = fields.loyaltyProgramId || null;
+  return {
+    name: fields.name,
+    closureDay: parseDay(fields.closureDay),
+    dueDayOfMonth: parseDay(fields.dueDayOfMonth),
+    color: fields.color,
+    loyaltyProgramId,
+    pointsPerDollar: loyaltyProgramId ? parsePoints(fields.pointsPerDollar) : null,
+  };
+}
+
+/** Create or edit a credit card inside a Sheet: its days, card color and loyalty program. */
+export function CreditCardForm({ card, loyaltyPrograms, onSaved, onCancel }: Props) {
+  const [fields, setFields] = useState(() => initialFields(card));
   const [loading, setLoading] = useState(false);
+  const set = <K extends keyof Fields>(key: K, value: Fields[K]) =>
+    setFields((f) => ({ ...f, [key]: value }));
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setLoading(true);
-
-    const { url, method } = resolveCreditCardEndpoint(card);
-    const payload = buildCreditCardPayload({
-      name,
-      closureType,
-      fixedClosureDay,
-      fixedClosurePreviousMonth,
-      dueDayOfMonth,
-      closureNextMonth,
-    });
-
-    const res = await fetch(url, {
-      method,
+    const res = await fetch(card ? `/api/credit-cards/${card.id}` : "/api/credit-cards", {
+      method: card ? "PUT" : "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
+      body: JSON.stringify(buildCreditCardPayload(fields)),
     });
-
     setLoading(false);
-
     if (!res.ok) {
       const data = await res.json().catch(() => ({}));
       toast.error(data.error ?? "Falha ao salvar cartão.");
       return;
     }
-
-    toast.success("Cartão criado com sucesso.");
+    toast.success(card ? "Cartão atualizado." : "Cartão criado com sucesso.");
     onSaved();
   }
 
   return (
-    <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+    <form onSubmit={handleSubmit} className="flex flex-1 flex-col gap-5">
       <div className="flex flex-col gap-1.5">
-        <Label htmlFor="cc-name">Nome do Cartão</Label>
+        <Label htmlFor="cc-name">Nome do cartão</Label>
         <Input
           id="cc-name"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
+          value={fields.name}
+          onChange={(e) => set("name", e.target.value)}
           placeholder="ex: Nubank"
           required
         />
       </div>
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor="cc-closure-type">Tipo de Fechamento</Label>
-        <Select
-          id="cc-closure-type"
-          value={closureType}
-          onChange={(e) => setClosureType(e.target.value as "FIXED" | "VARIABLE")}
-          required
+      <DaysFields fields={fields} set={set} />
+      <ColorField name={fields.name} color={fields.color} onChange={(c) => set("color", c)} />
+      <LoyaltyFields fields={fields} set={set} programs={loyaltyPrograms} />
+      <SheetFooter>
+        <Button
+          type="button"
+          variant="outline"
+          onClick={onCancel}
+          className="hidden sm:inline-flex"
         >
-          <option value="FIXED">Fixo (mesmo dia todo mês)</option>
-          <option value="VARIABLE">Variável (você escolhe a fatura em cada compra)</option>
-        </Select>
-      </div>
-      {closureType === "FIXED" && (
-        <>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="cc-closure-day">Dia de Fechamento</Label>
-            <Input
-              id="cc-closure-day"
-              type="number"
-              min="1"
-              max="31"
-              value={fixedClosureDay}
-              onChange={(e) => setFixedClosureDay(e.target.value)}
-              required
-            />
-          </div>
-          <div className="flex items-center gap-2">
-            <input
-              id="cc-fixed-prev-month"
-              type="checkbox"
-              checked={fixedClosurePreviousMonth}
-              onChange={(e) => setFixedClosurePreviousMonth(e.target.checked)}
-            />
-            <Label htmlFor="cc-fixed-prev-month">
-              Fechamento no mês anterior ao período de cobrança
-            </Label>
-          </div>
-          <div className="flex items-center gap-2">
-            <input
-              id="cc-closure-next-month"
-              type="checkbox"
-              checked={closureNextMonth}
-              onChange={(e) => setClosureNextMonth(e.target.checked)}
-            />
-            <Label htmlFor="cc-closure-next-month">
-              Dia de fechamento é no mês seguinte à compra
-            </Label>
-          </div>
-        </>
-      )}
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor="cc-due-day">Dia de Vencimento</Label>
-        <Input
-          id="cc-due-day"
-          type="number"
-          min="1"
-          max="31"
-          value={dueDayOfMonth}
-          onChange={(e) => setDueDayOfMonth(e.target.value)}
-          required
-        />
-      </div>
-      <div className="flex gap-2">
-        <Button type="submit" disabled={loading}>
-          {submitButtonLabel(loading, !!card)}
-        </Button>
-        <Button type="button" variant="outline" onClick={onCancel}>
           Cancelar
         </Button>
-      </div>
+        <span className="hidden flex-1 sm:block" />
+        <Button type="submit" disabled={loading} className="h-11 flex-1 sm:h-9 sm:flex-none">
+          {loading ? "Salvando…" : "Salvar"}
+        </Button>
+      </SheetFooter>
     </form>
+  );
+}
+
+type FieldSetter = <K extends keyof Fields>(key: K, value: Fields[K]) => void;
+
+function DaysFields({ fields, set }: { fields: Fields; set: FieldSetter }) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <div className="grid grid-cols-2 gap-3">
+        <DayInput
+          id="cc-closure-day"
+          label="Dia de fechamento"
+          value={fields.closureDay}
+          onChange={(v) => set("closureDay", v)}
+        />
+        <DayInput
+          id="cc-due-day"
+          label="Dia de vencimento"
+          value={fields.dueDayOfMonth}
+          onChange={(v) => set("dueDayOfMonth", v)}
+        />
+      </div>
+      <p className="text-xs text-muted-foreground">
+        Opcionais. Com o dia de fechamento, a fatura de cada compra vem sugerida ao lançar; o
+        vencimento é só informativo.
+      </p>
+    </div>
+  );
+}
+
+function DayInput({
+  id,
+  label,
+  value,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <div className="flex min-w-0 flex-col gap-1.5">
+      <Label htmlFor={id}>{label}</Label>
+      <Input
+        id={id}
+        type="number"
+        min="1"
+        max="31"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className="tabular-nums"
+      />
+    </div>
+  );
+}
+
+function ColorField({
+  name,
+  color,
+  onChange,
+}: {
+  name: string;
+  color: string;
+  onChange: (color: string) => void;
+}) {
+  return (
+    <fieldset className="m-0 flex flex-col gap-2 border-0 p-0">
+      <legend className="mb-1.5 text-sm font-medium">Cor</legend>
+      <div
+        aria-hidden="true"
+        className="flex h-12 items-center rounded-lg px-4 text-sm font-semibold text-white"
+        style={{ backgroundColor: color }}
+      >
+        <span className="truncate">{name || "Nome do cartão"}</span>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        {CARD_COLORS.map((c) => (
+          <label key={c.value} title={c.label} className="cursor-pointer">
+            <input
+              type="radio"
+              name="cc-color"
+              value={c.value}
+              checked={color === c.value}
+              onChange={() => onChange(c.value)}
+              aria-label={c.label}
+              className="peer sr-only"
+            />
+            <span
+              className={cn(
+                "block h-8 w-8 rounded-full ring-offset-2 ring-offset-background transition-shadow",
+                "peer-checked:ring-2 peer-checked:ring-foreground peer-focus-visible:ring-2 peer-focus-visible:ring-ring",
+              )}
+              style={{ backgroundColor: c.value }}
+            />
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
+function LoyaltyFields({
+  fields,
+  set,
+  programs,
+}: {
+  fields: Fields;
+  set: FieldSetter;
+  programs: LoyaltyProgramOption[];
+}) {
+  const hasProgram = fields.loyaltyProgramId !== "";
+  return (
+    <div className="grid grid-cols-[1fr_8rem] gap-3">
+      <div className="flex min-w-0 flex-col gap-1.5">
+        <Label htmlFor="cc-loyalty">Programa de milhas</Label>
+        <Select
+          id="cc-loyalty"
+          value={fields.loyaltyProgramId}
+          onChange={(e) => set("loyaltyProgramId", e.target.value)}
+        >
+          <option value="">Nenhum</option>
+          {programs.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.name}
+            </option>
+          ))}
+        </Select>
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="cc-points">Pontos por US$</Label>
+        <Input
+          id="cc-points"
+          inputMode="decimal"
+          value={hasProgram ? fields.pointsPerDollar : ""}
+          onChange={(e) => set("pointsPerDollar", e.target.value)}
+          disabled={!hasProgram}
+          placeholder="ex: 2,2"
+          pattern="[0-9]+([,.][0-9]{1,2})?"
+          className="tabular-nums"
+        />
+      </div>
+    </div>
   );
 }

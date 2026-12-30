@@ -3,6 +3,7 @@
  */
 
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { toast } from "sonner";
 import { UnifiedTransactionForm } from "@/components/transactions/UnifiedTransactionForm";
 
@@ -115,20 +116,16 @@ describe("UnifiedTransactionForm — defaultPersonId", () => {
 });
 
 describe("UnifiedTransactionForm — billing month (Fatura)", () => {
-  const fixedCard = {
+  const cardWithClosingDay = {
     id: "card-fixed",
     name: "Nubank",
-    closureType: "FIXED" as const,
-    fixedClosureDay: 10,
-    fixedClosurePreviousMonth: false,
-    closureNextMonth: false,
+    closureDay: 10,
   };
-  const variableCard = {
-    ...fixedCard,
+  const cardWithoutClosingDay = {
+    ...cardWithClosingDay,
     id: "card-variable",
     name: "C6",
-    closureType: "VARIABLE" as const,
-    fixedClosureDay: null,
+    closureDay: null,
   };
 
   function renderCreditForm(creditCardId: string) {
@@ -136,7 +133,7 @@ describe("UnifiedTransactionForm — billing month (Fatura)", () => {
       <UnifiedTransactionForm
         people={people}
         categories={categories}
-        creditCards={[fixedCard, variableCard]}
+        creditCards={[cardWithClosingDay, cardWithoutClosingDay]}
         initialValues={{
           ...baseInitialValues,
           type: "credit",
@@ -149,18 +146,21 @@ describe("UnifiedTransactionForm — billing month (Fatura)", () => {
     );
   }
 
-  it.each([
-    ["FIXED", fixedCard.id],
-    ["VARIABLE", variableCard.id],
-  ])("starts empty for a %s card", (_type, cardId) => {
-    renderCreditForm(cardId);
+  it("suggests the fatura from the card's closing day", () => {
+    // Purchase on Jan 15, card closes on the 10th: the next month's bill.
+    renderCreditForm(cardWithClosingDay.id);
+    expect(screen.getByLabelText("Fatura (mês)")).toHaveValue("2026-02");
+  });
+
+  it("starts empty for a card without a closing day", () => {
+    renderCreditForm(cardWithoutClosingDay.id);
     expect(screen.getByLabelText("Fatura (mês)")).toHaveValue("");
   });
 
-  it("requires a fatura before creating a purchase", async () => {
+  it("requires a fatura before creating a purchase on a card without a closing day", async () => {
     const fetchMock = jest.fn();
     global.fetch = fetchMock;
-    renderCreditForm(fixedCard.id);
+    renderCreditForm(cardWithoutClosingDay.id);
 
     fireEvent.click(screen.getByRole("button", { name: "Adicionar Compra com Cartão" }));
 
@@ -175,7 +175,7 @@ describe("UnifiedTransactionForm — billing month (Fatura)", () => {
       <UnifiedTransactionForm
         people={people}
         categories={categories}
-        creditCards={[fixedCard]}
+        creditCards={[cardWithClosingDay]}
         editMode={{ purchaseId: "pur-1" }}
         initialValues={{
           ...baseInitialValues,
@@ -183,7 +183,7 @@ describe("UnifiedTransactionForm — billing month (Fatura)", () => {
           personId: "p1",
           amount: "100,00",
           date: "2026-01-15",
-          creditCardId: fixedCard.id,
+          creditCardId: cardWithClosingDay.id,
           billingMonth: "2026-04",
         }}
       />,
@@ -204,7 +204,7 @@ describe("UnifiedTransactionForm — billing month (Fatura)", () => {
   it("previews installments from the chosen bill and sends it on submit", async () => {
     const fetchMock = jest.fn().mockResolvedValue({ ok: true, json: async () => ({}) });
     global.fetch = fetchMock;
-    renderCreditForm(variableCard.id);
+    renderCreditForm(cardWithoutClosingDay.id);
 
     fireEvent.change(screen.getByLabelText("Fatura (mês)"), { target: { value: "2026-03" } });
     expect(screen.getByText(/mar\/2026/)).toBeInTheDocument();
@@ -215,7 +215,7 @@ describe("UnifiedTransactionForm — billing month (Fatura)", () => {
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toBe("/api/installments");
     expect(JSON.parse((init as RequestInit).body as string)).toMatchObject({
-      creditCardId: variableCard.id,
+      creditCardId: cardWithoutClosingDay.id,
       billingMonth: "2026-03",
     });
   });
@@ -225,10 +225,7 @@ describe("UnifiedTransactionForm — linked total and installment amounts", () =
   const card = {
     id: "card-1",
     name: "Card",
-    closureType: "FIXED" as const,
-    fixedClosureDay: 20,
-    fixedClosurePreviousMonth: false,
-    closureNextMonth: false,
+    closureDay: 20,
   };
 
   function renderCreditForm() {
@@ -340,10 +337,7 @@ describe("UnifiedTransactionForm — split credit card purchase", () => {
   const card = {
     id: "card-1",
     name: "Card",
-    closureType: "FIXED" as const,
-    fixedClosureDay: 10,
-    fixedClosurePreviousMonth: false,
-    closureNextMonth: false,
+    closureDay: 10,
   };
 
   it("sends one installment and both split rows for the seeded person", async () => {
@@ -391,5 +385,98 @@ describe("UnifiedTransactionForm — split credit card purchase", () => {
         { personId: "p2", amount: 150 },
       ],
     });
+  });
+});
+
+describe("UnifiedTransactionForm — sheet mode", () => {
+  const expense = { ...baseInitialValues, personId: "p1", amount: "10,00" };
+
+  it("hides its own type toggle when the type is controlled", () => {
+    render(
+      <UnifiedTransactionForm
+        people={people}
+        categories={categories}
+        creditCards={creditCards}
+        type="income"
+      />,
+    );
+    expect(screen.queryByRole("button", { name: "Despesa" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Adicionar Receita" })).toBeInTheDocument();
+  });
+
+  it("offers cancel and save-and-add-another, and reports which save was used", async () => {
+    global.fetch = jest.fn().mockResolvedValue({ ok: true, json: async () => ({}) });
+    const onSuccess = jest.fn();
+    const onCancel = jest.fn();
+    render(
+      <UnifiedTransactionForm
+        people={people}
+        categories={categories}
+        creditCards={creditCards}
+        initialValues={expense}
+        onSuccess={onSuccess}
+        onCancel={onCancel}
+        allowAddAnother
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    expect(onCancel).toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Salvar e adicionar outra" }));
+    await waitFor(() => expect(onSuccess).toHaveBeenCalledWith({ addAnother: true }));
+  });
+
+  it("keeps the person after save-and-add-another", async () => {
+    global.fetch = jest.fn().mockResolvedValue({ ok: true, json: async () => ({}) });
+    render(
+      <UnifiedTransactionForm
+        people={people}
+        categories={categories}
+        creditCards={creditCards}
+        defaultPersonId="p1"
+        initialValues={expense}
+        allowAddAnother
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Salvar e adicionar outra" }));
+    await waitFor(() => expect(toast.success).toHaveBeenCalled());
+    expect(screen.getByLabelText("Pessoa")).toHaveValue("p1");
+  });
+
+  it("saves and closes when Enter is pressed in a field, not add-another", async () => {
+    global.fetch = jest.fn().mockResolvedValue({ ok: true, json: async () => ({}) });
+    const onSuccess = jest.fn();
+    render(
+      <UnifiedTransactionForm
+        people={people}
+        categories={categories}
+        creditCards={creditCards}
+        initialValues={expense}
+        onSuccess={onSuccess}
+        onCancel={jest.fn()}
+        allowAddAnother
+      />,
+    );
+    await userEvent.type(screen.getByLabelText("Descrição"), "Padaria{Enter}");
+    await waitFor(() => expect(onSuccess).toHaveBeenCalledWith({ addAnother: false }));
+    expect(onSuccess).toHaveBeenCalledTimes(1);
+  });
+
+  it("reports a plain save as not adding another", async () => {
+    global.fetch = jest.fn().mockResolvedValue({ ok: true, json: async () => ({}) });
+    const onSuccess = jest.fn();
+    render(
+      <UnifiedTransactionForm
+        people={people}
+        categories={categories}
+        creditCards={creditCards}
+        initialValues={expense}
+        onSuccess={onSuccess}
+        allowAddAnother
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Adicionar Despesa" }));
+    await waitFor(() => expect(onSuccess).toHaveBeenCalledWith({ addAnother: false }));
   });
 });

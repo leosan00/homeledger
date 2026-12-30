@@ -2,160 +2,178 @@
  * @jest-environment jsdom
  */
 
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { BulkAddRow } from "@/components/transactions/bulk-add/BulkAddRow";
-import type { BulkRow } from "@/components/transactions/bulk-add/types";
+import { type BulkRow, createEmptyRow } from "@/components/transactions/bulk-add/types";
 
-jest.mock("@/components/ui/category-combobox", () => ({
-  CategoryCombobox: ({
-    disabled,
-    onChange,
+jest.mock("@/components/ui/category-combobox", () => ({ CategoryCombobox: () => null }));
+jest.mock("@/components/ui/date-picker", () => ({ DatePicker: () => null }));
+jest.mock("@/components/ui/month-picker", () => ({
+  MonthPicker: ({
+    ariaLabel,
+    placeholder,
+    value,
   }: {
-    disabled?: boolean;
-    onChange: (v: string) => void;
+    ariaLabel: string;
+    placeholder?: string;
+    value: string;
   }) => (
-    <button type="button" disabled={disabled} onClick={() => onChange("category-1")}>
-      Categoria
+    <button type="button" aria-label={ariaLabel}>
+      {value || placeholder}
     </button>
   ),
 }));
-
 jest.mock("@/components/ui/currency-input", () => ({
   CurrencyInput: ({
-    disabled,
+    value,
     onChange,
+    disabled,
+    "aria-label": ariaLabel,
   }: {
-    disabled?: boolean;
+    value: string;
     onChange: (v: string) => void;
+    disabled?: boolean;
+    "aria-label"?: string;
   }) => (
     <input
-      aria-label="Valor"
+      aria-label={ariaLabel}
+      value={value}
       disabled={disabled}
-      onChange={(event) => onChange(event.target.value)}
+      onChange={(e) => onChange(e.target.value)}
     />
   ),
 }));
 
-jest.mock("@/components/ui/date-picker", () => ({
-  DatePicker: ({ disabled, onChange }: { disabled?: boolean; onChange: (v: string) => void }) => (
-    <button
-      type="button"
-      aria-label="Data"
-      disabled={disabled}
-      onClick={() => onChange("2026-08-18")}
-    >
-      Data
-    </button>
-  ),
-}));
+const cards = [
+  { id: "card-1", name: "Nubank", closureDay: 10 },
+  { id: "card-2", name: "Itaú", closureDay: null },
+];
 
-const baseRow: BulkRow = {
-  clientId: "row-1",
-  type: "expense",
-  personId: "person-1",
-  amount: "10,00",
-  date: "2026-08-17",
-  paymentMethod: "PIX",
-  source: "SALARY",
-  categoryId: "",
-  description: "Mercado",
-  status: "pending",
-};
+function row(patch: Partial<BulkRow> = {}): BulkRow {
+  return {
+    ...createEmptyRow({ personId: "person-1", date: "2026-08-17", payment: "PIX" }),
+    amount: "90,00",
+    ...patch,
+  };
+}
 
-function renderRow(row: BulkRow, disabled = false) {
-  const onChange = jest.fn();
-  const onRemove = jest.fn();
+function renderRow(r: BulkRow, handlers: Partial<Record<string, jest.Mock>> = {}) {
+  const props = {
+    onChange: jest.fn(),
+    onRemove: jest.fn(),
+    onDuplicate: jest.fn(),
+    onEnter: jest.fn(),
+    ...handlers,
+  };
   render(
     <BulkAddRow
-      row={row}
+      row={r}
+      index={0}
       people={[{ id: "person-1", name: "Felipe" }]}
       categories={[]}
-      onChange={onChange}
-      onRemove={onRemove}
-      disabled={disabled}
+      cards={cards}
+      {...props}
     />,
   );
-  return { onChange, onRemove };
+  return props;
 }
 
 describe("BulkAddRow", () => {
-  it("locks every editable field after the row succeeds", () => {
-    renderRow({ ...baseRow, status: "success" });
+  it("lists payment methods and cards in one select", () => {
+    renderRow(row());
+    const payment = screen.getByLabelText("Pagamento");
 
-    expect(screen.getByLabelText("Tipo")).toBeDisabled();
-    expect(screen.getByLabelText("Pessoa")).toBeDisabled();
-    expect(screen.getByLabelText("Valor")).toBeDisabled();
-    expect(screen.getByLabelText("Data")).toBeDisabled();
-    expect(screen.getByLabelText("Descrição")).toBeDisabled();
+    expect(within(payment).getByRole("option", { name: "PIX" })).toBeInTheDocument();
+    expect(within(payment).getByRole("option", { name: "Nubank" })).toHaveValue("card:card-1");
+    expect(within(payment).queryByRole("option", { name: /Cartão de Crédito/i })).toBeNull();
   });
 
-  it("shows the row error as visible text", () => {
-    renderRow({ ...baseRow, status: "error", error: "Informe um valor válido." });
+  it("shows installments and the bill only for a card purchase", () => {
+    renderRow(row({ payment: "card:card-1" }));
 
-    expect(screen.getByText("Informe um valor válido.")).toBeVisible();
+    expect(screen.getByLabelText("Número de parcelas")).toBeInTheDocument();
+    expect(screen.getByLabelText("Valor total")).toBeInTheDocument();
+    // Purchase on Aug 17, card closes on the 10th: the next month's bill is suggested.
+    expect(screen.getByRole("button", { name: "Fatura" })).toHaveTextContent("2026-09");
   });
 
-  it("disables editing and removal while the batch is submitting", () => {
-    renderRow(baseRow, true);
+  it("asks for the bill on a card without a closing day", () => {
+    renderRow(row({ payment: "card:card-2" }));
 
-    expect(screen.getByLabelText("Valor")).toBeDisabled();
-    expect(screen.getByLabelText("Data")).toBeDisabled();
-    expect(screen.getByLabelText("Remover linha")).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Fatura" })).toHaveTextContent("Selecione a fatura");
   });
 
-  it("forwards edits from every common and expense field", () => {
-    const { onChange, onRemove } = renderRow(baseRow);
+  it("has no card line for other payments", () => {
+    renderRow(row());
 
-    fireEvent.change(screen.getByLabelText("Tipo"), { target: { value: "income" } });
-    fireEvent.change(screen.getByLabelText("Pessoa"), { target: { value: "person-1" } });
-    fireEvent.change(screen.getByLabelText("Valor"), { target: { value: "20,00" } });
-    fireEvent.click(screen.getByLabelText("Data"));
-    fireEvent.click(screen.getByRole("button", { name: "Categoria" }));
-    fireEvent.change(screen.getByLabelText("Forma de pagamento"), { target: { value: "PIX" } });
-    fireEvent.change(screen.getByLabelText("Descrição"), { target: { value: "Farmácia" } });
-    fireEvent.click(screen.getByLabelText("Remover linha"));
-
-    expect(onChange).toHaveBeenCalledTimes(7);
-    expect(onRemove).toHaveBeenCalledTimes(1);
+    expect(screen.queryByLabelText("Número de parcelas")).toBeNull();
   });
 
-  it("forwards income source edits", () => {
-    const { onChange } = renderRow({ ...baseRow, type: "income" });
+  it("links the installment amount to the total", () => {
+    const { onChange } = renderRow(row({ payment: "card:card-1", numberOfInstallments: "3" }));
 
+    fireEvent.change(screen.getByLabelText("Valor da parcela"), { target: { value: "25,00" } });
+    expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ amount: "75,00" }));
+  });
+
+  it("resets installments when the payment leaves the card", () => {
+    const { onChange } = renderRow(
+      row({ payment: "card:card-1", numberOfInstallments: "3", billingMonth: "2026-09" }),
+    );
+
+    fireEvent.change(screen.getByLabelText("Pagamento"), { target: { value: "PIX" } });
+    expect(onChange).toHaveBeenCalledWith(
+      expect.objectContaining({ payment: "PIX", numberOfInstallments: "1", billingMonth: "" }),
+    );
+  });
+
+  it("swaps Pagamento for Fonte on an income", () => {
+    const { onChange } = renderRow(row({ type: "income" }));
+
+    expect(screen.queryByLabelText("Pagamento")).toBeNull();
     fireEvent.change(screen.getByLabelText("Fonte"), { target: { value: "FREELANCE" } });
-
     expect(onChange).toHaveBeenCalledWith({ source: "FREELANCE" });
   });
 
-  it("has no installment type: card purchases live in their own section", () => {
-    renderRow(baseRow);
+  it("switches the type", () => {
+    const { onChange } = renderRow(row());
 
-    const options = Array.from(screen.getByLabelText("Tipo").querySelectorAll("option"));
-    expect(options.map((o) => o.textContent)).toEqual(["Despesa", "Receita"]);
-    expect(screen.queryByLabelText("Cartão de crédito")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Despesa" })).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(screen.getByRole("button", { name: "Receita" }));
+    expect(onChange).toHaveBeenCalledWith({ type: "income" });
   });
 
-  it("shows loading and duplicate-success states", () => {
-    const { rerender } = render(
-      <BulkAddRow
-        row={{ ...baseRow, status: "loading" }}
-        people={[]}
-        categories={[]}
-        onChange={jest.fn()}
-        onRemove={jest.fn()}
-      />,
-    );
-    expect(document.querySelector(".animate-spin")).toBeInTheDocument();
+  it("calls onEnter from its text fields only", () => {
+    const { onEnter } = renderRow(row());
 
-    rerender(
-      <BulkAddRow
-        row={{ ...baseRow, status: "success", isDuplicate: true }}
-        people={[]}
-        categories={[]}
-        onChange={jest.fn()}
-        onRemove={jest.fn()}
-      />,
-    );
-    expect(screen.getByLabelText("Possível duplicata")).toBeVisible();
+    fireEvent.keyDown(screen.getByLabelText("Descrição"), { key: "Enter" });
+    fireEvent.keyDown(screen.getByLabelText("Valor"), { key: "Enter" });
+    fireEvent.keyDown(screen.getByLabelText("Pagamento"), { key: "Enter" });
+    fireEvent.keyDown(screen.getByLabelText("Descrição"), { key: "a" });
+    expect(onEnter).toHaveBeenCalledTimes(2);
+  });
+
+  it("copies and removes", () => {
+    const { onDuplicate, onRemove } = renderRow(row());
+
+    fireEvent.click(screen.getByRole("button", { name: "Copiar linha" }));
+    fireEvent.click(screen.getByRole("button", { name: "Remover linha" }));
+    expect(onDuplicate).toHaveBeenCalled();
+    expect(onRemove).toHaveBeenCalled();
+  });
+
+  it("locks a saved row and marks a possible duplicate", () => {
+    renderRow(row({ status: "success", isDuplicate: true }));
+
+    expect(screen.getByLabelText("Descrição")).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Remover linha" })).toBeDisabled();
+    expect(screen.getByLabelText("Salvo")).toBeInTheDocument();
+    expect(screen.getByLabelText("Possível duplicata")).toBeInTheDocument();
+  });
+
+  it("shows the row error", () => {
+    renderRow(row({ status: "error", error: "Informe a data." }));
+
+    expect(screen.getByRole("alert")).toHaveTextContent("Informe a data.");
   });
 });

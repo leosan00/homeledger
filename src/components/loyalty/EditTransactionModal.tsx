@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { DuplicateWarning } from "@/components/transactions/DuplicateWarning";
 import { DatePicker } from "@/components/ui/date-picker";
-import { Dialog } from "@/components/ui/dialog";
+import { Dialog, DialogFooter } from "@/components/ui/dialog";
 import { findDuplicateLoyaltyTransaction } from "@/domain/services/isDuplicateLoyaltyTransaction";
 import { type Transaction, TYPE_LABELS } from "./loyaltyFormat";
 
@@ -187,15 +187,15 @@ export function EditTransactionModal({
         </div>
         <DuplicateWarning match={duplicateMatch} />
         {error && <p className="text-xs text-destructive">{error}</p>}
-        <div className="flex gap-2 pt-1">
+        <DialogFooter>
           <button
             type="submit"
             disabled={loading}
-            className="w-full sm:w-auto px-3 py-1.5 text-sm font-medium rounded-md bg-primary text-primary-foreground hover:bg-primary/90 transition-colors disabled:opacity-50"
+            className="inline-flex h-9 w-full items-center justify-center rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-50 sm:ml-auto sm:w-auto"
           >
             {loading ? "Salvando..." : "Salvar"}
           </button>
-        </div>
+        </DialogFooter>
       </form>
     </Dialog>
   );

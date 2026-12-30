@@ -1,122 +1,80 @@
-import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 
-const ANNUAL_CARDS = ["a", "b", "c"];
-const ANNUAL_CARD_ROWS = ["a", "b", "c", "d"];
-const CHART_CARDS = ["a", "b", "c"];
+const SUMMARY_ROWS = ["income", "expenses", "balance", "average", "highest", "rate"];
+const BARS = [52, 60, 48, 66, 58, 72, 55, 63, 70, 61, 76, 68];
+const CATEGORY_ROWS = ["a", "b", "c", "d", "e"];
 
-function StatCardSkeleton() {
+function PanelSkeleton({ className, children }: { className: string; children: React.ReactNode }) {
   return (
-    <Card className="p-4 flex items-center justify-between">
-      <div className="flex flex-col gap-1.5">
-        <Skeleton className="h-3 w-16" />
-        <Skeleton className="h-6 w-28" />
-      </div>
-      <Skeleton className="h-4 w-4 rounded-full" />
-    </Card>
+    <div
+      className={`flex min-w-0 flex-col gap-4 rounded-2xl border border-border bg-card p-[18px] sm:rounded-xl sm:px-[22px] sm:py-5 ${className}`}
+    >
+      {children}
+    </div>
+  );
+}
+
+function BarsSkeleton() {
+  return (
+    <div className="flex h-[150px] items-end gap-[3px] border-b border-border sm:h-[180px] sm:gap-1.5">
+      {BARS.map((h, i) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: static decorative placeholder
+        <Skeleton key={i} className="flex-1 rounded-b-none" style={{ height: `${h}%` }} />
+      ))}
+    </div>
   );
 }
 
 export default function DashboardLoading() {
   return (
-    <div className="flex flex-col gap-8">
-      {/* Page header */}
-      <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 mb-8">
-        <div className="flex flex-col gap-1">
-          <Skeleton className="h-3 w-20" />
-          <Skeleton className="h-7 w-32" />
-          <Skeleton className="h-3 w-40 mt-0.5" />
-          <div className="mt-2 h-px w-12 bg-primary/20 rounded-full" />
-        </div>
-        <Skeleton className="h-6 w-24 rounded-full" />
+    <div className="flex flex-col gap-5 sm:gap-7" aria-busy="true">
+      <span className="sr-only" role="status">
+        Carregando visão geral
+      </span>
+      <div className="flex items-center justify-between gap-3">
+        <Skeleton className="h-7 w-36" />
+        <Skeleton className="h-9 w-32" />
       </div>
 
-      {/* Annual report card */}
-      <Card>
-        <CardHeader>
-          <div className="flex items-center justify-between flex-wrap gap-3">
-            <Skeleton className="h-5 w-32" />
-            <div className="flex items-center gap-1">
-              <Skeleton className="h-7 w-7 rounded-md" />
-              <Skeleton className="h-5 w-16" />
-              <Skeleton className="h-7 w-7 rounded-md" />
-            </div>
-          </div>
-        </CardHeader>
-        <CardContent>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            {ANNUAL_CARDS.map((card) => (
-              <div key={card} className="rounded-xl border border-border p-4 flex flex-col gap-3">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="flex flex-col gap-1.5">
-                    <Skeleton className="h-3 w-16" />
-                    <Skeleton className="h-6 w-24" />
-                  </div>
-                  <Skeleton className="h-4 w-4 rounded-full" />
-                </div>
-                <div className="flex flex-col gap-1.5 pt-2 border-t border-border">
-                  {ANNUAL_CARD_ROWS.map((row) => (
-                    <div key={row} className="flex items-center justify-between">
-                      <Skeleton className="h-3 w-8" />
-                      <Skeleton className="h-3 w-16" />
-                    </div>
-                  ))}
-                </div>
-              </div>
-            ))}
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* Chart cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {CHART_CARDS.map((card) => (
-          <Card key={card} className="flex flex-col gap-0">
-            <CardHeader className="pb-2">
-              <Skeleton className="h-3 w-24" />
-              <Skeleton className="h-5 w-32 mt-1" />
-            </CardHeader>
-            <CardContent className="pt-0 pb-4">
-              <Skeleton className="h-52 w-full" />
-            </CardContent>
-          </Card>
-        ))}
-      </div>
-
-      {/* Monthly summary card */}
-      <Card>
-        <CardHeader>
-          <div className="flex items-center justify-between flex-wrap gap-3">
-            <Skeleton className="h-5 w-28" />
-            <div className="flex items-center gap-1">
-              <Skeleton className="h-7 w-7 rounded-md" />
-              <Skeleton className="h-5 w-32" />
-              <Skeleton className="h-7 w-7 rounded-md" />
-            </div>
-          </div>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-6">
-          <Card className="p-5 flex items-center justify-between gap-4">
-            <div className="flex flex-col gap-1.5">
-              <Skeleton className="h-3 w-20" />
-              <Skeleton className="h-8 w-36" />
-            </div>
-            <Skeleton className="h-6 w-20 rounded-full" />
-          </Card>
-          <div className="grid grid-cols-2 gap-3">
-            <StatCardSkeleton />
-            <StatCardSkeleton />
-          </div>
-          <div className="h-px bg-border" />
-          <div className="flex flex-col gap-4">
-            <div className="flex items-center justify-between">
-              <Skeleton className="h-4 w-32" />
+      <div className="flex flex-wrap items-stretch gap-4 sm:gap-5">
+        <PanelSkeleton className="flex-[2_1_300px]">
+          <Skeleton className="h-5 w-32" />
+          {SUMMARY_ROWS.map((row) => (
+            <div key={row} className="flex justify-between gap-4">
+              <Skeleton className="h-4 w-36" />
               <Skeleton className="h-4 w-24" />
             </div>
-            <Skeleton className="h-40 w-full" />
+          ))}
+        </PanelSkeleton>
+        <PanelSkeleton className="flex-[3_1_520px]">
+          <Skeleton className="h-5 w-28" />
+          <div className="flex gap-8">
+            <Skeleton className="h-8 w-36" />
+            <Skeleton className="h-8 w-24" />
           </div>
-        </CardContent>
-      </Card>
+          <BarsSkeleton />
+        </PanelSkeleton>
+      </div>
+
+      <PanelSkeleton className="gap-[22px]">
+        <div className="flex items-center gap-3">
+          <Skeleton className="h-5 w-28" />
+          <Skeleton className="h-8 w-48" />
+        </div>
+        <Skeleton className="h-[92px] w-full rounded-xl" />
+        <BarsSkeleton />
+        <div className="flex flex-col gap-3.5">
+          {CATEGORY_ROWS.map((row) => (
+            <div key={row} className="flex flex-col gap-1.5">
+              <div className="flex justify-between">
+                <Skeleton className="h-4 w-28" />
+                <Skeleton className="h-4 w-20" />
+              </div>
+              <Skeleton className="h-1.5 w-full" />
+            </div>
+          ))}
+        </div>
+      </PanelSkeleton>
     </div>
   );
 }

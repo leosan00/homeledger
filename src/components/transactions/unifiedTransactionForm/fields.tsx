@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { CurrencyInput } from "@/components/ui/currency-input";
 import { Label } from "@/components/ui/label";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Select } from "@/components/ui/select";
 import { type FormType, fromCents, type SplitRow } from "./billing";
 
@@ -63,8 +64,16 @@ export function AmountField({
 }) {
   return (
     <div className="flex flex-col gap-1.5">
-      <Label htmlFor="u-amount">{label}</Label>
-      <CurrencyInput id="u-amount" value={amount} onChange={onAmountChange} required />
+      <Label htmlFor="u-amount" className="text-muted-foreground">
+        {label}
+      </Label>
+      <CurrencyInput
+        id="u-amount"
+        value={amount}
+        onChange={onAmountChange}
+        required
+        className="h-auto rounded-none border-0 border-b-2 border-primary bg-transparent px-0 pb-1.5 pt-0 text-[34px] font-semibold tracking-tight shadow-none focus-visible:ring-0"
+      />
     </div>
   );
 }
@@ -82,23 +91,12 @@ export function TypeToggle({
 }) {
   const types = allowedTypes ?? (["expense", "income", "credit"] as FormType[]);
   return (
-    <div className="flex rounded-lg border overflow-hidden">
-      {types.map((t) => (
-        <button
-          key={t}
-          type="button"
-          onClick={() => onSelect(t)}
-          aria-pressed={type === t}
-          className={`flex-1 py-2 text-sm font-medium transition-colors ${
-            type === t
-              ? "bg-primary text-primary-foreground"
-              : "text-muted-foreground hover:text-foreground hover:bg-muted"
-          }`}
-        >
-          {typeLabels[t]}
-        </button>
-      ))}
-    </div>
+    <SegmentedControl
+      label="Tipo"
+      value={type}
+      onChange={onSelect}
+      options={types.map((t) => ({ value: t, label: typeLabels[t] }))}
+    />
   );
 }
 

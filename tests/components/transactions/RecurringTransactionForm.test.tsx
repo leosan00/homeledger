@@ -2,7 +2,7 @@
  * @jest-environment jsdom
  */
 
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { RecurringTransactionForm } from "@/components/transactions/RecurringTransactionForm";
 
 jest.mock("next/navigation", () => ({
@@ -40,5 +40,34 @@ describe("RecurringTransactionForm — defaultPersonId", () => {
     const select = screen.getByLabelText("Pessoa");
     expect(select).toContainElement(screen.getByRole("option", { name: "Alice" }));
     expect(select).toContainElement(screen.getByRole("option", { name: "Bob" }));
+  });
+});
+
+describe("RecurringTransactionForm — side sheet layout", () => {
+  it("picks the type in the same segmented control as the new-transaction sheet", () => {
+    render(<RecurringTransactionForm people={people} categories={[]} />);
+    const type = screen.getByRole("group", { name: "Tipo" });
+    expect(within(type).getByRole("button", { name: "Despesa" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    fireEvent.click(within(type).getByRole("button", { name: "Receita" }));
+    expect(within(type).getByRole("button", { name: "Receita" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+  });
+
+  it("ends with a sheet footer: Cancelar and Salvar", () => {
+    const onCancel = jest.fn();
+    render(<RecurringTransactionForm people={people} categories={[]} onCancel={onCancel} />);
+    const footer = document.querySelector("[data-sheet-footer]") as HTMLElement;
+    expect(footer).not.toBeNull();
+    expect(within(footer).getByRole("button", { name: "Salvar" })).toHaveAttribute(
+      "type",
+      "submit",
+    );
+    fireEvent.click(within(footer).getByRole("button", { name: "Cancelar" }));
+    expect(onCancel).toHaveBeenCalled();
   });
 });
