@@ -98,7 +98,7 @@ describe("BulkAddClient", () => {
 
     expect(rows()).toHaveLength(1);
     expect(inRow(0).getByLabelText("Pessoa")).toHaveValue("person-1");
-    expect(inRow(0).getByLabelText("Pagamento")).toHaveValue("PIX");
+    expect(inRow(0).getByLabelText("Pagamento / Fonte")).toHaveValue("PIX");
     expect(screen.getByRole("button", { name: "Salvar 0 lançamentos" })).toBeDisabled();
   });
 
@@ -112,8 +112,8 @@ describe("BulkAddClient", () => {
     fireEvent.change(defaults.getByLabelText("Pessoa"), { target: { value: "person-2" } });
     fireEvent.click(screen.getByRole("button", { name: "Adicionar linha" }));
 
-    expect(inRow(0).getByLabelText("Pagamento")).toHaveValue("PIX");
-    expect(inRow(1).getByLabelText("Pagamento")).toHaveValue("card:card-1");
+    expect(inRow(0).getByLabelText("Pagamento / Fonte")).toHaveValue("PIX");
+    expect(inRow(1).getByLabelText("Pagamento / Fonte")).toHaveValue("card:card-1");
     expect(inRow(2).getByLabelText("Pessoa")).toHaveValue("person-2");
   });
 
@@ -152,7 +152,9 @@ describe("BulkAddClient", () => {
     renderClient();
     typeAmount(0, "10,00");
     fireEvent.click(screen.getByRole("button", { name: "Adicionar linha" }));
-    fireEvent.click(inRow(1).getByRole("button", { name: "Receita" }));
+    fireEvent.change(inRow(1).getByLabelText("Pagamento / Fonte"), {
+      target: { value: "income:SALARY" },
+    });
     typeAmount(1, "100,00");
 
     expect(screen.getByRole("button", { name: "Salvar 2 lançamentos" })).toBeEnabled();
@@ -164,7 +166,9 @@ describe("BulkAddClient", () => {
     renderClient();
     typeAmount(0, "10,00");
     fireEvent.click(screen.getByRole("button", { name: "Adicionar linha" }));
-    fireEvent.change(inRow(1).getByLabelText("Pagamento"), { target: { value: "card:card-2" } });
+    fireEvent.change(inRow(1).getByLabelText("Pagamento / Fonte"), {
+      target: { value: "card:card-2" },
+    });
     fireEvent.change(inRow(1).getByLabelText("Número de parcelas"), { target: { value: "3" } });
     fireEvent.change(inRow(1).getByLabelText("Valor da parcela"), { target: { value: "25,00" } });
     fireEvent.click(inRow(1).getByRole("button", { name: "Fatura" }));
@@ -186,7 +190,9 @@ describe("BulkAddClient", () => {
 
   it("flags a card row without a bill and keeps the page", async () => {
     renderClient();
-    fireEvent.change(inRow(0).getByLabelText("Pagamento"), { target: { value: "card:card-2" } });
+    fireEvent.change(inRow(0).getByLabelText("Pagamento / Fonte"), {
+      target: { value: "card:card-2" },
+    });
     typeAmount(0, "50,00");
 
     save();
@@ -195,6 +201,53 @@ describe("BulkAddClient", () => {
     expect(mockedSubmitPurchase).not.toHaveBeenCalled();
     expect(push).not.toHaveBeenCalled();
     expect(toast.error).toHaveBeenCalledWith("1 linha(s) com erro. Corrija e salve novamente.");
+  });
+
+  it("splits a card purchase between two people and sends the shares", async () => {
+    renderClient();
+    expect(inRow(0).queryByRole("button", { name: "Dividir" })).toBeNull();
+    fireEvent.change(inRow(0).getByLabelText("Pagamento / Fonte"), {
+      target: { value: "card:card-1" },
+    });
+    expect(inRow(0).getByRole("button", { name: "Dividir" })).toBeDisabled();
+    typeAmount(0, "90,00");
+
+    fireEvent.click(inRow(0).getByRole("button", { name: "Dividir" }));
+
+    expect(inRow(0).queryByLabelText("Pessoa")).toBeNull();
+    expect(inRow(0).getByText("2 pessoas")).toBeInTheDocument();
+    expect(inRow(0).getByLabelText("Valor de Felipe")).toHaveValue("45,00");
+    fireEvent.change(inRow(0).getByLabelText("Valor de Felipe"), { target: { value: "30,00" } });
+    expect(inRow(0).getByLabelText("Valor de Ana")).toHaveValue("60,00");
+
+    save();
+
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/transactions"));
+    expect(mockedSubmitPurchase).toHaveBeenCalledWith(
+      "person-1",
+      expect.objectContaining({
+        splits: [
+          expect.objectContaining({ personId: "person-1", amount: "30,00" }),
+          expect.objectContaining({ personId: "person-2", amount: "60,00" }),
+        ],
+      }),
+      "card-1",
+      expect.any(String),
+    );
+  });
+
+  it("goes back to one person when the split is cancelled", () => {
+    renderClient();
+    fireEvent.change(inRow(0).getByLabelText("Pagamento / Fonte"), {
+      target: { value: "card:card-1" },
+    });
+    typeAmount(0, "90,00");
+
+    fireEvent.click(inRow(0).getByRole("button", { name: "Dividir" }));
+    fireEvent.click(inRow(0).getByRole("button", { name: "Cancelar divisão" }));
+
+    expect(inRow(0).getByLabelText("Pessoa")).toHaveValue("person-1");
+    expect(inRow(0).queryByLabelText("Valor de Ana")).toBeNull();
   });
 
   it("locks saved rows and refreshes when only some rows fail", async () => {

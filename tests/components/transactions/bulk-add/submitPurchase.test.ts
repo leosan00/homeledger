@@ -14,6 +14,8 @@ function row(patch: Partial<BulkRow> = {}): BulkRow {
   };
 }
 
+const sentBody = () => JSON.parse(fetchMock.mock.calls[0][1].body);
+
 describe("submitPurchase", () => {
   beforeEach(() => {
     fetchMock.mockReset();
@@ -69,5 +71,20 @@ describe("submitPurchase", () => {
     await expect(submitPurchase("person-1", row(), "card-1")).rejects.toThrow(
       "Fechamento não configurado.",
     );
+  });
+
+  it("sends each person's share and no single owner on a split purchase", async () => {
+    const splits = [
+      { personId: "person-1", amount: "1.000,00", edited: true },
+      { personId: "person-2", amount: "234,56", edited: false },
+    ];
+
+    await submitPurchase("person-1", row({ splits }), "card-1");
+
+    expect(sentBody().splits).toEqual([
+      { personId: "person-1", amount: 1000 },
+      { personId: "person-2", amount: 234.56 },
+    ]);
+    expect(sentBody()).not.toHaveProperty("personId");
   });
 });

@@ -81,7 +81,7 @@ function renderRow(r: BulkRow, handlers: Partial<Record<string, jest.Mock>> = {}
 describe("BulkAddRow", () => {
   it("lists payment methods and cards in one select", () => {
     renderRow(row());
-    const payment = screen.getByLabelText("Pagamento");
+    const payment = screen.getByLabelText("Pagamento / Fonte");
 
     expect(within(payment).getByRole("option", { name: "PIX" })).toBeInTheDocument();
     expect(within(payment).getByRole("option", { name: "Nubank" })).toHaveValue("card:card-1");
@@ -121,26 +121,28 @@ describe("BulkAddRow", () => {
       row({ payment: "card:card-1", numberOfInstallments: "3", billingMonth: "2026-09" }),
     );
 
-    fireEvent.change(screen.getByLabelText("Pagamento"), { target: { value: "PIX" } });
+    fireEvent.change(screen.getByLabelText("Pagamento / Fonte"), { target: { value: "PIX" } });
     expect(onChange).toHaveBeenCalledWith(
       expect.objectContaining({ payment: "PIX", numberOfInstallments: "1", billingMonth: "" }),
     );
   });
 
-  it("swaps Pagamento for Fonte on an income", () => {
-    const { onChange } = renderRow(row({ type: "income" }));
+  it("lists the income sources in the same select as the payments", () => {
+    const { onChange } = renderRow(row());
+    const method = screen.getByLabelText("Pagamento / Fonte");
 
-    expect(screen.queryByLabelText("Pagamento")).toBeNull();
-    fireEvent.change(screen.getByLabelText("Fonte"), { target: { value: "FREELANCE" } });
-    expect(onChange).toHaveBeenCalledWith({ source: "FREELANCE" });
+    expect(within(method).getByRole("option", { name: "Salário" })).toHaveValue("income:SALARY");
+    fireEvent.change(method, { target: { value: "income:FREELANCE" } });
+    expect(onChange).toHaveBeenCalledWith(
+      expect.objectContaining({ type: "income", source: "FREELANCE" }),
+    );
   });
 
-  it("switches the type", () => {
-    const { onChange } = renderRow(row());
+  it("has no separate type switch", () => {
+    renderRow(row({ type: "income", source: "RENTAL" }));
 
-    expect(screen.getByRole("button", { name: "Despesa" })).toHaveAttribute("aria-pressed", "true");
-    fireEvent.click(screen.getByRole("button", { name: "Receita" }));
-    expect(onChange).toHaveBeenCalledWith({ type: "income" });
+    expect(screen.queryByRole("button", { name: "Receita" })).toBeNull();
+    expect(screen.getByLabelText("Pagamento / Fonte")).toHaveValue("income:RENTAL");
   });
 
   it("calls onEnter from its text fields only", () => {
@@ -148,7 +150,7 @@ describe("BulkAddRow", () => {
 
     fireEvent.keyDown(screen.getByLabelText("Descrição"), { key: "Enter" });
     fireEvent.keyDown(screen.getByLabelText("Valor"), { key: "Enter" });
-    fireEvent.keyDown(screen.getByLabelText("Pagamento"), { key: "Enter" });
+    fireEvent.keyDown(screen.getByLabelText("Pagamento / Fonte"), { key: "Enter" });
     fireEvent.keyDown(screen.getByLabelText("Descrição"), { key: "a" });
     expect(onEnter).toHaveBeenCalledTimes(2);
   });
@@ -175,5 +177,20 @@ describe("BulkAddRow", () => {
     renderRow(row({ status: "error", error: "Informe a data." }));
 
     expect(screen.getByRole("alert")).toHaveTextContent("Informe a data.");
+  });
+
+  it.each([
+    [0, "A definir"],
+    [1, "1 pessoa"],
+    [2, "2 pessoas"],
+  ])("counts the %i people of a split in the Pessoa column", (count, text) => {
+    const splits = Array.from({ length: count }, (_, i) => ({
+      personId: `person-${i + 1}`,
+      amount: "45,00",
+      edited: false,
+    }));
+    renderRow(row({ payment: "card:card-1", splits }));
+
+    expect(screen.getByText(text)).toBeInTheDocument();
   });
 });

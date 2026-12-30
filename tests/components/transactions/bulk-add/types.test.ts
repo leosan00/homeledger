@@ -7,6 +7,8 @@ import {
   effectiveBillingMonth,
   installmentPatch,
   isBlankRow,
+  methodPatch,
+  methodValue,
   paymentPatch,
   totalPatch,
   validateBillingMonth,
@@ -128,6 +130,7 @@ describe("paymentPatch", () => {
       payment: "PIX",
       ...totalPatch({ ...row, numberOfInstallments: "1" }, row.amount),
       billingMonth: "",
+      splits: null,
     });
   });
 
@@ -191,5 +194,80 @@ describe("withDefaults", () => {
   it("leaves a row with input alone", () => {
     const row = validRow();
     expect(withDefaults(row, { personId: "person-2" })).toBe(row);
+  });
+});
+
+describe("methodValue / methodPatch", () => {
+  it("shows an expense's payment and an income's source", () => {
+    expect(methodValue(validRow({ payment: "BOLETO" }))).toBe("BOLETO");
+    expect(methodValue(validRow({ type: "income", source: "RENTAL" }))).toBe("income:RENTAL");
+  });
+
+  it("turns the row into an income, dropping installments and the bill", () => {
+    const row = validRow({
+      payment: "card:card-1",
+      ...countPatch(validRow(), "3"),
+      billingMonth: "2026-09",
+    });
+
+    expect(methodPatch(row, "income:FREELANCE")).toMatchObject({
+      type: "income",
+      source: "FREELANCE",
+      numberOfInstallments: "1",
+      billingMonth: "",
+    });
+  });
+
+  it("turns an income back into an expense with the chosen payment", () => {
+    const row = validRow({ type: "income" });
+
+    expect(methodPatch(row, "card:card-1")).toMatchObject({
+      type: "expense",
+      payment: "card:card-1",
+    });
+  });
+});
+
+describe("split rows", () => {
+  const halves = [
+    { personId: "person-1", amount: "50,00", edited: false },
+    { personId: "person-2", amount: "50,00", edited: false },
+  ];
+  const splitRow = () =>
+    validRow({ payment: "card:card-1", billingMonth: "2026-09", splits: halves });
+
+  it("is not split until asked", () => {
+    expect(createEmptyRow(DEFAULTS).splits).toBeNull();
+  });
+
+  it("shares again when the total changes by any of the amount fields", () => {
+    const amounts = (patch: Partial<BulkRow>) => patch.splits?.map((s) => s.amount);
+
+    expect(amounts(totalPatch(splitRow(), "80,00"))).toEqual(["40,00", "40,00"]);
+    expect(
+      amounts(installmentPatch({ ...splitRow(), numberOfInstallments: "3" }, "20,00")),
+    ).toEqual(["30,00", "30,00"]);
+    const byInstallment = { ...splitRow(), ...installmentPatch(splitRow(), "100,00") };
+    expect(amounts(countPatch(byInstallment, "2"))).toEqual(["100,00", "100,00"]);
+  });
+
+  it("keeps the split on another card and drops it outside a card", () => {
+    expect(paymentPatch(splitRow(), "card:card-2").splits).toBeUndefined();
+    expect(paymentPatch(splitRow(), "PIX").splits).toBeNull();
+    expect(methodPatch(splitRow(), "income:SALARY").splits).toBeNull();
+  });
+
+  it("copies the people but not their shares", () => {
+    expect(duplicateRow(splitRow()).splits).toEqual([
+      { personId: "person-1", amount: "0,00", edited: false },
+      { personId: "person-2", amount: "0,00", edited: false },
+    ]);
+  });
+
+  it("validates the shares instead of the row's person", () => {
+    expect(validateRow({ ...splitRow(), personId: "" })).toBeNull();
+    expect(validateRow({ ...splitRow(), splits: [halves[0]] })).toBe(
+      "Selecione ao menos 2 pessoas para dividir.",
+    );
   });
 });

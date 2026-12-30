@@ -43,7 +43,7 @@ test.describe("bulk add credit card purchases", () => {
   test("add a single and a 3x purchase on a card from the Pagamento column", async ({ page }) => {
     const rows = page.getByTestId("bulk-add-row");
     const firstRow = rows.nth(0);
-    const payment = firstRow.getByLabel("Pagamento");
+    const payment = firstRow.getByLabel("Pagamento / Fonte");
     const cardOption = payment.locator("option", { hasText: fixtureCardName });
     await expect
       .poll(() => cardOption.count(), { message: "the E2E credit-card fixture should be listed" })
@@ -75,7 +75,7 @@ test.describe("bulk add credit card purchases", () => {
 
     const descriptionB = `E2E bulk purchase B ${Date.now()}`;
     const secondRow = rows.nth(1);
-    await expect(secondRow.getByLabel("Pagamento")).toHaveValue(cardValue);
+    await expect(secondRow.getByLabel("Pagamento / Fonte")).toHaveValue(cardValue);
     await secondRow.getByLabel("Número de parcelas").selectOption("3");
     await secondRow.getByLabel("Valor total").fill("300,00");
     await expect(secondRow.getByLabel("Valor da parcela")).toHaveValue("R$ 100,00");
@@ -103,5 +103,47 @@ test.describe("bulk add credit card purchases", () => {
       );
       expect(cleanupResponse.ok()).toBe(true);
     }
+  });
+
+  test("split a card purchase between two people", async ({ page }) => {
+    const row = page.getByTestId("bulk-add-row").nth(0);
+    const payment = row.getByLabel("Pagamento / Fonte");
+    const cardOption = payment.locator("option", { hasText: fixtureCardName });
+    await expect.poll(() => cardOption.count()).toBeGreaterThan(0);
+    await payment.selectOption((await cardOption.first().getAttribute("value")) ?? "");
+
+    const personSelect = row.getByLabel("Pessoa");
+    const fixtureOption = personSelect.locator("option", { hasText: fixturePersonName });
+    await expect.poll(() => fixtureOption.count()).toBeGreaterThan(0);
+    // The first option is the placeholder; a split needs someone besides the fixture person.
+    if ((await personSelect.locator("option").count()) < 3) {
+      test.skip(true, "Splitting needs at least two people in the database.");
+    }
+    await personSelect.selectOption((await fixtureOption.first().getAttribute("value")) ?? "");
+
+    const description = `E2E bulk split ${Date.now()}`;
+    await row.getByLabel("Valor total").fill("90,00");
+    await row.getByLabel("Descrição").fill(description);
+    await pickRowBill(page, row);
+    await row.getByRole("button", { name: "Dividir" }).click();
+    // In a household of two the other person is already there; otherwise pick one.
+    const add = row.getByLabel("Adicionar pessoa");
+    if ((await row.getByRole("button", { name: "Remover", exact: true }).count()) < 2) {
+      await add.selectOption({ index: 1 });
+      await row.getByRole("button", { name: "Adicionar", exact: true }).click();
+    }
+    await expect(row.getByText("Valores conferem com o total.")).toBeVisible();
+
+    await page.getByRole("button", { name: "Salvar 1 lançamento" }).click();
+    await expect(page).toHaveURL(/\/transactions$/);
+
+    const response = await page.request.get("/api/credit-card-purchases");
+    const { purchases } = (await response.json()) as {
+      purchases: Array<{ id: string; description: string }>;
+    };
+    const created = purchases.filter((purchase) => purchase.description === description);
+    expect(created).toHaveLength(1);
+    const cleanup = await page.request.delete(`/api/credit-card-purchases/${created[0].id}`);
+    expect(cleanup.ok()).toBe(true);
   });
 });

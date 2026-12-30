@@ -64,7 +64,7 @@ test.describe("bulk add", () => {
     const secondRow = rows.nth(1);
 
     const incomeDescription = `E2E bulk income ${Date.now()}`;
-    await secondRow.getByRole("button", { name: "Receita" }).click();
+    await secondRow.getByLabel("Pagamento / Fonte").selectOption("income:SALARY");
     await secondRow.getByLabel("Pessoa").selectOption(firstPersonValue ?? "");
     await secondRow.getByLabel("Valor").fill("222,00");
     await secondRow.getByLabel("Descrição").fill(incomeDescription);

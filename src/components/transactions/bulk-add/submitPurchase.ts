@@ -3,7 +3,10 @@ import type { BulkRow } from "./types";
 
 export async function submitPurchase(
   personId: string,
-  row: Pick<BulkRow, "amount" | "numberOfInstallments" | "date" | "categoryId" | "description">,
+  row: Pick<
+    BulkRow,
+    "amount" | "numberOfInstallments" | "date" | "categoryId" | "description" | "splits"
+  >,
   creditCardId: string,
   billingMonth = "",
 ): Promise<{ isDuplicate: boolean }> {
@@ -11,7 +14,15 @@ export async function submitPurchase(
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
-      personId,
+      // The API takes one owner or the shares of each person, never both.
+      ...(row.splits
+        ? {
+            splits: row.splits.map((s) => ({
+              personId: s.personId,
+              amount: parseCurrencyBR(s.amount),
+            })),
+          }
+        : { personId }),
       creditCardId,
       totalAmount: parseCurrencyBR(row.amount),
       numberOfInstallments: parseInt(row.numberOfInstallments, 10),
