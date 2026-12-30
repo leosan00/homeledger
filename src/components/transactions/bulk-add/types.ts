@@ -4,8 +4,11 @@ import {
   linkFromInstallment,
   linkFromTotal,
   linkWithCount,
+  type SplitRow,
 } from "../unifiedTransactionForm/billing";
 import { hasInvalidAmount } from "./amountValidation";
+import { INCOME_PREFIX } from "./paymentOptions";
+import { resplit, validateSplit } from "./splitShares";
 
 export type BulkRowType = "expense" | "income";
 export type RowStatus = "pending" | "loading" | "success" | "error";
@@ -34,6 +37,8 @@ export type BulkRow = {
   lastEdited: AmountLink["lastEdited"];
   /** "YYYY-MM" bill for a card purchase; empty lets a FIXED card compute it from the date. */
   billingMonth: string;
+  /** A card purchase shared between people, instead of `personId`; null when it is not split. */
+  splits: SplitRow[] | null;
   status: RowStatus;
   error?: string;
   isDuplicate?: boolean;
@@ -69,6 +74,7 @@ export function createEmptyRow(defaults: BulkDefaults): BulkRow {
     installmentAmount: "",
     lastEdited: "total",
     billingMonth: "",
+    splits: null,
     status: "pending",
   };
 }
@@ -96,14 +102,20 @@ export function validateBillingMonth(billingMonth: string): string | null {
 }
 
 export function validateRow(row: BulkRow, closureDays: ClosureDays = {}): string | null {
-  if (!row.personId) return "Selecione a pessoa.";
+  const cardId = cardIdOf(row);
+  const isSplit = Boolean(cardId && row.splits);
+  if (!isSplit && !row.personId) return "Selecione a pessoa.";
   if (hasInvalidAmount(row.amount)) return "Informe um valor válido.";
   if (!row.date) return "Informe a data.";
-  const cardId = cardIdOf(row);
   if (!cardId) return null;
+  return validateCardPurchase(row, closureDays[cardId] ?? null);
+}
+
+function validateCardPurchase(row: BulkRow, closureDay: number | null): string | null {
   const count = parseInt(row.numberOfInstallments, 10);
   if (!count || count < 1) return "Informe o número de parcelas.";
-  return validateBillingMonth(effectiveBillingMonth(row, closureDays[cardId] ?? null));
+  const billError = validateBillingMonth(effectiveBillingMonth(row, closureDay));
+  return billError ?? (row.splits ? validateSplit(row) : null);
 }
 
 function linkOf(row: BulkRow): AmountLink {
@@ -115,26 +127,54 @@ function linkOf(row: BulkRow): AmountLink {
   };
 }
 
+type AmountPatch = AmountLink & { splits?: SplitRow[] | null };
+
+/** A new total is also shared again between the people of a split. */
+function amountPatch(row: BulkRow, link: AmountLink): AmountPatch {
+  return { ...link, ...resplit(row, link.amount) };
+}
+
 /** The total and the per-installment amount are two views of one figure; a patch moves both. */
-export function totalPatch(row: BulkRow, value: string): AmountLink {
-  return linkFromTotal(value, row.numberOfInstallments);
+export function totalPatch(row: BulkRow, value: string): AmountPatch {
+  return amountPatch(row, linkFromTotal(value, row.numberOfInstallments));
 }
 
-export function installmentPatch(row: BulkRow, value: string): AmountLink {
-  return linkFromInstallment(value, row.numberOfInstallments);
+export function installmentPatch(row: BulkRow, value: string): AmountPatch {
+  return amountPatch(row, linkFromInstallment(value, row.numberOfInstallments));
 }
 
-export function countPatch(row: BulkRow, value: string): AmountLink {
-  return linkWithCount(linkOf(row), value);
+export function countPatch(row: BulkRow, value: string): AmountPatch {
+  return amountPatch(row, linkWithCount(linkOf(row), value));
 }
 
-/** Installments and the bill belong to one card: leaving it, or moving to another, resets them. */
+/**
+ * Installments and the bill belong to one card: leaving it, or moving to another, resets them.
+ * A split exists only on card purchases, so it survives a change of card but not leaving cards.
+ */
 export function paymentPatch(row: BulkRow, payment: string): Partial<BulkRow> {
   if (cardIdOfPayment(payment)) return { payment, billingMonth: "" };
   return {
     payment,
     ...totalPatch({ ...row, numberOfInstallments: "1" }, row.amount),
     billingMonth: "",
+    splits: null,
+  };
+}
+
+/** What the "Pagamento / Fonte" field shows: an expense's payment or an income's source. */
+export function methodValue(row: BulkRow): string {
+  return row.type === "income" ? `${INCOME_PREFIX}${row.source}` : row.payment;
+}
+
+/** Picking in "Pagamento / Fonte" also decides whether the row is an expense or an income. */
+export function methodPatch(row: BulkRow, value: string): Partial<BulkRow> {
+  if (!value.startsWith(INCOME_PREFIX)) return { type: "expense", ...paymentPatch(row, value) };
+  return {
+    type: "income",
+    source: value.slice(INCOME_PREFIX.length),
+    ...totalPatch({ ...row, numberOfInstallments: "1" }, row.amount),
+    billingMonth: "",
+    splits: null,
   };
 }
 
@@ -146,6 +186,7 @@ export function duplicateRow(row: BulkRow): BulkRow {
     amount: "",
     installmentAmount: "",
     lastEdited: "total",
+    splits: row.splits?.map((s) => ({ ...s, amount: "0,00", edited: false })) ?? null,
     status: "pending",
     error: undefined,
     isDuplicate: undefined,

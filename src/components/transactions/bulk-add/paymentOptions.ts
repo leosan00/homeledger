@@ -8,6 +8,9 @@ export const PAYMENT_METHODS = [
   { value: "BOLETO", label: "Boleto" },
 ];
 
+/** A "Pagamento / Fonte" value that makes the row an income: `income:<source>`. */
+export const INCOME_PREFIX = "income:";
+
 export const INCOME_SOURCES = [
   { value: "SALARY", label: "Salário" },
   { value: "FREELANCE", label: "Freelance" },

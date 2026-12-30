@@ -2,32 +2,29 @@
 
 import { Copy, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { CategoryCombobox } from "@/components/ui/category-combobox";
 import { CurrencyInput } from "@/components/ui/currency-input";
 import { DatePicker } from "@/components/ui/date-picker";
 import { Input } from "@/components/ui/input";
-import { Select } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import type { Category, Person } from "../types";
 import { CardRowDetails } from "./CardRowDetails";
 import { PaymentSelect } from "./PaymentSelect";
 import { PersonSelect } from "./PersonSelect";
-import { INCOME_SOURCES } from "./paymentOptions";
+import { RowCategory } from "./RowCategory";
 import { RowField } from "./RowField";
+import { RowSplit } from "./RowSplit";
 import { RowError, RowStatusIcon } from "./RowStatus";
-import { TypeToggle } from "./TypeToggle";
-import { type BulkRow, cardIdOf, paymentPatch, totalPatch } from "./types";
+import { type BulkRow, cardIdOf, methodPatch, methodValue, totalPatch } from "./types";
 
-/** # · Tipo · Data · Descrição · Categoria · Pagamento/Fonte · Pessoa · Valor · ações */
+/** # · Data · Descrição · Categoria · Pagamento / Fonte · Pessoa · Valor · ações */
 export const BULK_ROW_GRID =
-  "lg:grid-cols-[1.25rem_4rem_8rem_minmax(8.5rem,2fr)_minmax(7rem,1.2fr)_minmax(8rem,1.2fr)_minmax(6rem,0.8fr)_7.5rem_4.25rem]";
+  "lg:grid-cols-[1.25rem_8rem_minmax(8.5rem,1.4fr)_minmax(11.5rem,1.6fr)_minmax(8rem,1.2fr)_minmax(6rem,0.8fr)_7.5rem_4.25rem]";
 export const BULK_ROW_COLUMNS = [
   "#",
-  "Tipo",
   "Data",
   "Descrição",
   "Categoria",
-  "Pagamento",
+  "Pagamento / Fonte",
   "Pessoa",
   "Valor (R$)",
   "",
@@ -103,10 +100,6 @@ export function BulkAddRow({
         {index + 1}
       </span>
 
-      <RowField label="Tipo" className="order-3 col-span-2 lg:order-none lg:col-span-1">
-        <TypeToggle value={row.type} onChange={(type) => onChange({ type })} disabled={locked} />
-      </RowField>
-
       <RowField label="Data" className="order-6 lg:order-none">
         <DatePicker
           value={row.date}
@@ -128,7 +121,7 @@ export function BulkAddRow({
       </RowField>
 
       <RowField label="Categoria" className="order-7 col-span-2 lg:order-none lg:col-span-1">
-        <CategoryCombobox
+        <RowCategory
           categories={categories}
           value={row.categoryId}
           onChange={(categoryId) => onChange({ categoryId })}
@@ -138,14 +131,7 @@ export function BulkAddRow({
 
       <PaymentField {...field} cards={cards} />
 
-      <RowField label="Pessoa" className="order-9 lg:order-none">
-        <PersonSelect
-          value={row.personId}
-          onChange={(personId) => onChange({ personId })}
-          people={people}
-          disabled={locked}
-        />
-      </RowField>
+      <PersonField {...field} people={people} isSplit={Boolean(card && row.splits)} />
 
       <AmountField {...field} isCard={Boolean(card)} />
 
@@ -157,39 +143,53 @@ export function BulkAddRow({
         onRemove={onRemove}
       />
 
-      <RowExtras {...field} card={card} />
+      <RowExtras {...field} card={card} people={people} />
     </div>
   );
 }
 
-/** Pagamento for an expense (methods and cards), Fonte for an income. */
+/** How an expense was paid, or where an income came from: the choice also sets which it is. */
 function PaymentField({ row, locked, onChange, cards }: FieldProps & { cards: Card[] }) {
-  if (row.type === "income") {
-    return (
-      <RowField label="Fonte" className="order-8 lg:order-none">
-        <Select
-          aria-label="Fonte"
-          value={row.source}
-          onChange={(e) => onChange({ source: e.target.value })}
-          disabled={locked}
-        >
-          {INCOME_SOURCES.map((s) => (
-            <option key={s.value} value={s.value}>
-              {s.label}
-            </option>
-          ))}
-        </Select>
-      </RowField>
-    );
-  }
   return (
-    <RowField label="Pagamento" className="order-8 lg:order-none">
+    <RowField label="Pagamento / Fonte" className="order-8 lg:order-none">
       <PaymentSelect
-        value={row.payment}
-        onChange={(payment) => onChange(paymentPatch(row, payment))}
+        value={methodValue(row)}
+        onChange={(value) => onChange(methodPatch(row, value))}
         cards={cards}
         disabled={locked}
+        includeIncome
       />
+    </RowField>
+  );
+}
+
+function splitCountLabel(count: number): string {
+  if (count === 0) return "A definir";
+  return count === 1 ? "1 pessoa" : `${count} pessoas`;
+}
+
+/** Who the entry belongs to. A split names its people under the row, so here it only counts them. */
+function PersonField({
+  row,
+  locked,
+  onChange,
+  people,
+  isSplit,
+}: FieldProps & { people: Person[]; isSplit: boolean }) {
+  return (
+    <RowField label="Pessoa" className="order-9 lg:order-none">
+      {isSplit ? (
+        <span className="flex h-9 items-center truncate text-sm text-muted-foreground">
+          {splitCountLabel(row.splits?.length ?? 0)}
+        </span>
+      ) : (
+        <PersonSelect
+          value={row.personId}
+          onChange={(personId) => onChange({ personId })}
+          people={people}
+          disabled={locked}
+        />
+      )}
     </RowField>
   );
 }
@@ -256,18 +256,27 @@ function RowActions({
   );
 }
 
-/** The line under the fields: a card purchase's installments and bill, and what went wrong. */
-function RowExtras({ row, locked, onChange, card }: FieldProps & { card: Card | undefined }) {
+/** Under the fields: a card purchase's installments, bill and split, and what went wrong. */
+function RowExtras({
+  row,
+  locked,
+  onChange,
+  card,
+  people,
+}: FieldProps & { card: Card | undefined; people: Person[] }) {
   if (!card && row.status !== "error") return null;
   return (
-    <div className="order-10 col-span-2 flex flex-col gap-2 lg:order-none lg:col-[4/-1]">
+    <div className="order-10 col-span-2 flex flex-col gap-2 lg:order-none lg:col-[3/-1]">
       {card && (
-        <CardRowDetails
-          row={row}
-          closureDay={card.closureDay}
-          locked={locked}
-          onChange={onChange}
-        />
+        <>
+          <CardRowDetails
+            row={row}
+            closureDay={card.closureDay}
+            locked={locked}
+            onChange={onChange}
+          />
+          <RowSplit row={row} people={people} locked={locked} onChange={onChange} />
+        </>
       )}
       <RowError
         status={row.status}

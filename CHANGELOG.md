@@ -6,8 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Lançar vários: a card purchase can be split with other people ("Dividir" under the row), as on the single entry form. The shares follow the total, typed shares stay put, and the Pessoa column shows how many people share it.
+
 ### Changed
 
+- Lançar vários: the Tipo (− / +) column is gone. The "Pagamento / Fonte" list now holds the payment methods, the cards and the income sources; picking an income source makes the row an income. The Categoria column is wider and shows the subcategory first, then its group.
 - Categorias has its own phone layout: the wide table gives way to a list where each group shows the month's spending, its budget bar and percentage. Tapping a group shows its subcategories and "Editar grupo"; tapping a subcategory edits it. The month switcher takes the full width, "Nova categoria" becomes a "+" button by the title, and the edit sheet has larger touch targets. The desktop screen is unchanged.
 
 ### Fixed
